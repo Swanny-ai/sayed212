@@ -1,0 +1,281 @@
+// WhatsApp for sayed212: send exported videos to the group "SAYED212 videos" as documents.
+// Same approach as Reels Studio's src/whatsapp.js (whatsapp-web.js + real Chrome), but with
+// its OWN login (a separate linked device), kept in data/wa-session, so the two apps never
+// lock or close each other's WhatsApp.
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import pkg from 'whatsapp-web.js';
+import QR from 'qrcode';
+
+const { Client, LocalAuth, MessageMedia } = pkg;
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+export const AUTH_DIR = path.join(ROOT, 'data', 'wa-session');
+export const GROUP_NAME = 'SAYED212 videos';
+const START_LIMIT_MS = 180e3; // whole start (a first load can be slow)
+const log = (m) => console.log(`  [WhatsApp] ${m}`);
+
+// Real Chrome is needed: the bundled Chromium can't send MP4 video.
+function chromePath() {
+  try {
+    const p = JSON.parse(fs.readFileSync(path.join(ROOT, '..', 'config.json'), 'utf8')).whatsapp?.chromePath;
+    if (p && fs.existsSync(p)) return p;
+  } catch {}
+  const std = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+  return fs.existsSync(std) ? std : undefined;
+}
+
+// Loading the live WhatsApp Web page with a fresh profile times out ("Waiting failed: 30000ms"),
+// while a saved copy of a known-good version starts in ~15s. So start from the newest saved
+// version: ours (data/wa-cache) or one Reels Studio saved (../.wwebjs_cache), copied into ours.
+// Not every saved version works with this whatsapp-web.js release (the newest can time out),
+// so they are tried newest → oldest and the one that worked is remembered in data/wa-good.json.
+const CACHE_DIR = path.join(ROOT, 'data', 'wa-cache');
+const KNOWN_GOOD = '2.3000.1052599095'; // tested with whatsapp-web.js 1.34.7 (GitHub commit 064a3d5)
+const GOOD_FILE = path.join(ROOT, 'data', 'wa-good.json');
+function savedVersions() {
+  const ver = (v) => v.split('.').map(Number);
+  const cmp = (a, b) => { const x = ver(a), y = ver(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (y[i] || 0) - (x[i] || 0); if (d) return d; } return 0; };
+  const found = new Map(); // version → folder
+  for (const dir of [CACHE_DIR, path.join(ROOT, '..', '.wwebjs_cache')]) {
+    try { for (const f of fs.readdirSync(dir)) if (/^\d+(\.\d+)+\.html$/.test(f) && !found.has(f.slice(0, -5))) found.set(f.slice(0, -5), dir); } catch {}
+  }
+  return [...found.keys()].sort(cmp).map((v) => ({ v, dir: found.get(v) }));
+}
+function useVersion(entry) {
+  fs.mkdirSync(CACHE_DIR, { recursive: true });
+  const mine = path.join(CACHE_DIR, entry.v + '.html');
+  if (!fs.existsSync(mine)) fs.copyFileSync(path.join(entry.dir, entry.v + '.html'), mine);
+  return entry.v;
+}
+function goodVersion() { try { return JSON.parse(fs.readFileSync(GOOD_FILE, 'utf8')).version; } catch { return null; } }
+function versionsToTry() {
+  const all = savedVersions(), good = goodVersion();
+  const first = all.find((e) => e.v === good);
+  return first ? [first, ...all.filter((e) => e !== first)] : all;
+}
+
+const LINKED_FILE = path.join(ROOT, 'data', 'wa-linked.json'); // written once WhatsApp has connected
+let wiped = false; // the login folder is cleared at most once per server run
+
+let client = null;
+let ready = null;
+let state = { status: 'disconnected', qr: null, error: null, progress: null, me: null };
+const setState = (patch) => { state = { ...state, ...patch }; };
+export const getWhatsAppState = () => state;
+// linked before (so it can reconnect by itself without a QR code)
+export const hasSession = () => fs.existsSync(AUTH_DIR) && fs.existsSync(LINKED_FILE);
+
+// A WhatsApp Chrome left over from a server closed hard keeps the login folder locked.
+// Only sayed212's own one is closed (its command line has "wa-session"), never Reels Studio's.
+function closeLeftoverChrome() {
+  if (process.platform !== 'win32') return;
+  try {
+    execSync(
+      'powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name=\'chrome.exe\'\\" | Where-Object { $_.CommandLine -like \'*sayed212*wa-session*\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',
+      { encoding: 'utf8', timeout: 15e3, windowsHide: true },
+    );
+  } catch {}
+}
+
+export function startWhatsApp({ attempt = 1, tryIndex = 0 } = {}) {
+  if (ready) return ready;
+  if (!client) closeLeftoverChrome();
+  // Not linked yet: start from a clean login folder. One left by a start that never got
+  // linked makes Chrome hang for minutes (it holds no login, so nothing is lost).
+  if (!client && !fs.existsSync(LINKED_FILE)) { try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {} }
+  const t0 = Date.now();
+  setState({ status: 'starting', progress: null, qr: null, error: null });
+  const tries = versionsToTry();
+  const version = tries[tryIndex] ? useVersion(tries[tryIndex]) : null;
+  // No saved copy at all (a new PC): load a known-good version from the public WhatsApp Web
+  // version archive that whatsapp-web.js users rely on.
+  const cache = version
+    ? { webVersion: version, webVersionCache: { type: 'local', path: CACHE_DIR } }
+    : { webVersion: KNOWN_GOOD, webVersionCache: { type: 'remote', remotePath: 'https://raw.githubusercontent.com/wppconnect-team/wa-version/main/html/{version}-alpha.html' } };
+  const remember = () => { if (version && version !== goodVersion()) fs.writeFileSync(GOOD_FILE, JSON.stringify({ version })); };
+  client = new Client({
+    authStrategy: new LocalAuth({ dataPath: AUTH_DIR }),
+    takeoverOnConflict: true,
+    takeoverTimeoutMs: 3000,
+    authTimeoutMs: 120e3, // the library waits only 30s by default for WhatsApp Web to load; a fresh profile can take longer
+    ...cache,
+    puppeteer: {
+      headless: true,
+      executablePath: chromePath(),
+      args: ['--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-dev-shm-usage', '--disable-extensions', '--mute-audio'],
+    },
+  });
+  const self = client;
+  let isReady = false;
+  let qrShown = false;
+  client.on('qr', async (qr) => {
+    remember();
+    // Loading is done: from now on the limit is the time to scan (3 minutes), not the start limit.
+    if (!qrShown) { qrShown = true; clearTimeout(timer); timer = setTimeout(() => stuckReject(Object.assign(new Error('The QR code was not scanned in time'), { stuck: true })), 180e3); }
+    setState({ status: 'qr', qr: await QR.toDataURL(qr, { margin: 1, width: 280 }) });
+  });
+  client.on('loading_screen', (p) => { if (!isReady) setState({ status: 'starting', progress: Number(p) || 0, qr: null }); });
+  client.on('authenticated', () => { if (!isReady) setState({ status: 'starting', qr: null }); });
+  client.on('disconnected', (reason) => {
+    log(`disconnected: ${reason}`);
+    client = null; ready = null;
+    setState({ status: 'disconnected', qr: null, me: null });
+  });
+
+  let timer = null, stuckReject = null;
+  const stuck = new Promise((_, reject) => {
+    stuckReject = reject;
+    timer = setTimeout(() => reject(Object.assign(new Error('WhatsApp took too long to start'), { stuck: true })), START_LIMIT_MS);
+  });
+  ready = Promise.race([stuck, new Promise((resolve, reject) => {
+    client.once('ready', () => {
+      clearTimeout(timer);
+      isReady = true;
+      remember();
+      fs.writeFileSync(LINKED_FILE, JSON.stringify({ at: new Date().toISOString() }));
+      const me = self.info?.pushname || self.info?.wid?.user || null;
+      log(`connected${me ? ` as ${me}` : ''} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
+      setState({ status: 'connected', progress: null, qr: null, me });
+      const lost = () => {
+        if (client !== self) return;
+        client = null; ready = null;
+        self.destroy().catch(() => {});
+        setState({ status: 'disconnected', qr: null });
+      };
+      self.pupPage?.on('close', lost);
+      self.pupPage?.on('error', lost);
+      self.pupBrowser?.on('disconnected', lost);
+      resolve(self);
+    });
+    client.once('auth_failure', (m) => reject(new Error(`WhatsApp login failed: ${m}`)));
+    client.initialize().catch(reject);
+  })]).catch(async (e) => {
+    clearTimeout(timer);
+    if (client === self) { client = null; ready = null; }
+    await self.destroy().catch(() => {});
+    // Never linked yet and it didn't start: the login folder may be broken by an interrupted
+    // start (that makes Chrome hang). It holds no login yet, so clear it and try once more.
+    if (!fs.existsSync(LINKED_FILE) && state.status !== 'qr' && !wiped) {
+      log('start failed before linking, clearing the login folder and trying again…');
+      wiped = true;
+      closeLeftoverChrome();
+      await new Promise((r) => setTimeout(r, 1500));
+      fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+      return startWhatsApp({ attempt, tryIndex });
+    }
+    // This WhatsApp Web version didn't load: try the next older saved one.
+    if (/Waiting failed|Execution context was destroyed/i.test(e.message) && state.status !== 'qr' && tryIndex + 1 < Math.min(tries.length, 8)) {
+      log(`WhatsApp Web ${version} didn't load, trying an older version…`);
+      return startWhatsApp({ attempt, tryIndex: tryIndex + 1 });
+    }
+    // Waiting for a QR scan isn't "stuck": only retry when it never got that far.
+    if (e.stuck && state.status !== 'qr' && attempt < 2) return startWhatsApp({ attempt: attempt + 1, tryIndex });
+    setState({ status: e.stuck && state.status === 'qr' ? 'disconnected' : 'error', progress: null, error: e.stuck && state.status === 'qr' ? null : e.message, qr: null });
+    throw e;
+  });
+  return ready;
+}
+
+export async function stopWhatsApp() {
+  const c = client;
+  client = null; ready = null;
+  if (c) await c.destroy().catch(() => {});
+  setState({ status: 'disconnected', progress: null, qr: null });
+}
+
+// Unlink this device and forget the login (next connect shows a new QR code).
+export async function logoutWhatsApp() {
+  const c = client;
+  if (c) { try { await c.logout(); } catch {} }
+  await stopWhatsApp();
+  fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+  fs.rmSync(LINKED_FILE, { force: true });
+  setState({ me: null });
+}
+
+let closing = false;
+const shutdown = async () => {
+  if (closing) return;
+  closing = true;
+  await Promise.race([stopWhatsApp(), new Promise((r) => setTimeout(r, 4000))]);
+  process.exit(0);
+};
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(sig, shutdown);
+
+// [{ id, name }] for every group (falls back to WhatsApp Web's own list when getChats breaks).
+async function groupChats(c) {
+  try {
+    return (await c.getChats()).filter((ch) => ch.isGroup).map((g) => ({ id: g.id._serialized, name: g.name || '' }));
+  } catch {
+    return c.pupPage.evaluate(() => {
+      const chats = window.Store?.Chat || window.require('WAWebCollections').Chat;
+      const idOf = (id) => id._serialized || id.$1 || `${id.user}@${id.server}`;
+      return chats.getModelsArray().filter((ch) => ch.id?.server === 'g.us')
+        .map((ch) => ({ id: idOf(ch.id), name: ch.formattedTitle || ch.name || ch.groupMetadata?.subject || '' }));
+    });
+  }
+}
+const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+export async function findGroup() {
+  const c = await startWhatsApp();
+  const groups = await groupChats(c);
+  return { group: groups.find((g) => norm(g.name) === norm(GROUP_NAME)) || null, count: groups.length };
+}
+
+const browserGone = (e) => /Target closed|Session closed|detached Frame|Execution context was destroyed|Protocol error/i.test(String(e?.message || e));
+const PIECE = 6 * 1024 * 1024; // multiple of 3, so the base64 pieces join cleanly
+
+// Big 4K files crash the hidden page if handed over in one message, so they go in pieces
+// (same as Reels Studio), then WhatsApp Web's own send function sends them.
+async function sendBigFile(c, chatId, file, filename, caption) {
+  const id = `sy${Date.now()}`;
+  const buf = fs.readFileSync(file);
+  await c.pupPage.evaluate((id) => { (window.__syUploads ??= {})[id] = []; }, id);
+  for (let o = 0; o < buf.length; o += PIECE) {
+    await c.pupPage.evaluate((id, part) => { window.__syUploads[id].push(part); }, id, buf.subarray(o, o + PIECE).toString('base64'));
+  }
+  const ok = await c.pupPage.evaluate(async (id, chatId, filename, caption) => {
+    const data = window.__syUploads[id].join('');
+    delete window.__syUploads[id];
+    const chat = await window.WWebJS.getChat(chatId, { getAsModel: false });
+    if (!chat) return false;
+    const msg = await window.WWebJS.sendMessage(chat, '', {
+      media: { mimetype: 'video/mp4', data, filename },
+      caption, isCaptionByUser: !!caption, sendMediaAsDocument: true,
+      linkPreview: true, parseVCards: true, mentionedJidList: [], ignoreQuoteErrors: true, waitUntilMsgSent: false,
+    });
+    return !!msg;
+  }, id, chatId, filename, caption || '');
+  if (!ok) throw new Error('WhatsApp could not open the group');
+}
+
+async function sendOnce(file, caption) {
+  const c = await startWhatsApp();
+  const { group } = await findGroup();
+  if (!group) throw Object.assign(new Error(`No WhatsApp group named "${GROUP_NAME}". Create it in WhatsApp (just you is fine), then send again.`), { noGroup: true });
+  const name = path.basename(file);
+  const size = fs.statSync(file).size;
+  log(`sending ${name} (${(size / 1e6).toFixed(0)} MB) to "${group.name}" as a document…`);
+  if (size > 20e6) await sendBigFile(c, group.id, file, name, caption);
+  else {
+    const media = MessageMedia.fromFilePath(file);
+    media.filename = name;
+    await c.sendMessage(group.id, media, { caption, sendMediaAsDocument: true });
+  }
+}
+
+// Sends one exported video to "SAYED212 videos" as a document (restarts WhatsApp once if its page went stale).
+export async function sendVideo(file, caption = '') {
+  try { await sendOnce(file, caption); }
+  catch (e) {
+    if (!browserGone(e)) throw e;
+    log('page was stale, restarting…');
+    await stopWhatsApp();
+    await sendOnce(file, caption);
+  }
+  // Give WhatsApp Web time to finish pushing the upload before anything closes it.
+  await new Promise((r) => setTimeout(r, 8000));
+  log('sent');
+}

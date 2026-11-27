@@ -1,0 +1,17 @@
+{
+  "name": "sayed212",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Football score reel editor: put team logos, names and timed scores on a vertical video and export it (optionally straight to WhatsApp).",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "whatsapp-web.js": "https://codeload.github.com/pedroslopez/whatsapp-web.js/tar.gz/064a3d5a5a3dce1281a6a12740b5a7051339d154"
+  }
+}

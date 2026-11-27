@@ -1,0 +1,13 @@
+# installed packages
+node_modules/
+
+# your own stuff: uploads, logo cache, templates, WhatsApp login, exported videos
+data/
+output/
+.wwebjs_cache/
+.wwebjs_auth/
+
+# system
+.DS_Store
+Thumbs.db
+*.log

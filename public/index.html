@@ -1,0 +1,1086 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sayed212 · Score Reels</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2349f264'/%3E%3Ccircle cx='16' cy='16' r='8.5' fill='none' stroke='%230a0a0a' stroke-width='2.4'/%3E%3Cpath d='M16 11.5l4.2 3-1.6 5h-5.2l-1.6-5z' fill='%230a0a0a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@600;700;800;900&family=Poppins:wght@600;700;800;900&family=Oswald:wght@500;600;700&family=Anton&family=Bebas+Neue&family=Roboto+Condensed:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #151515; --panel: #1c1c1c; --panel-2: #262626; --line: #333333;
+    --text: #ffffff; --muted: #a3a3a3; --accent: #49f264; --accent-2: #1fd43f;
+    --warn: #ffc240; --err: #f85863; --info: #9772ff; --on-accent: #0a0a0a;
+    --grad: linear-gradient(135deg, #6af583 0%, #49f264 45%, #1fd43f 100%);
+    --radius: 14px;
+  }
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 "Inter", system-ui, "Segoe UI", sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+
+  /* One screen, nothing scrolls: sidebar | video + timeline | matches + look. */
+  html, body { height: 100%; overflow: hidden; }
+  .app { display: grid; grid-template-columns: 200px minmax(0, 1fr); height: 100vh; overflow: hidden; }
+  aside { height: 100vh; overflow: hidden; background: #111; border-right: 1px solid var(--line); padding: 12px 12px; display: flex; flex-direction: column; gap: 12px; }
+  main { height: 100vh; min-width: 0; padding: 12px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; overflow: hidden; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; min-width: 0; }
+  .card h2 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .card-head .note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Only very small windows fall back to page scrolling. */
+  @media (max-width: 980px), (max-height: 540px) {
+    html, body { overflow: auto; height: auto; }
+    .app { height: auto; overflow: visible; } aside, main { height: auto; } aside { position: sticky; top: 0; height: 100vh; overflow: auto; }
+    main { grid-template-columns: 1fr; overflow: visible; } .preview-card { height: 80vh; width: auto; max-width: none; }
+  }
+  .logo { font-weight: 800; font-size: 17px; letter-spacing: -.02em; display: flex; align-items: center; gap: 9px; padding: 2px 4px 6px; }
+  .logo svg { width: 28px; height: 28px; flex: none; }
+  .logo small { display: block; font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: 0; }
+  .side-sec { display: grid; gap: 8px; }
+  .side-sec > .lbl { margin: 0; }
+  aside .grow-space { flex: 1; }
+
+  .lbl { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  input[type=text], input[type=number], select { width: 100%; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; outline: none; }
+  input:focus, select:focus { border-color: var(--accent); }
+  input[type=range] { width: 100%; accent-color: var(--accent); }
+  input[type=color] { width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); padding: 2px; cursor: pointer; flex: none; }
+  .check { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
+  .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+
+  .btn { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 13px; cursor: pointer; font-weight: 600; white-space: nowrap; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: transform 120ms cubic-bezier(.32,.72,0,1), border-color 150ms; }
+  .btn:hover { border-color: #4a4a4a; }
+  .btn:active { transform: scale(.97); }
+  .btn.primary { background: var(--grad); border: 0; color: var(--on-accent); }
+  .btn.big { padding: 12px 16px; font-size: 15px; width: 100%; }
+  .btn.sm { padding: 5px 9px; font-size: 12px; border-radius: 8px; }
+  .btn.danger { color: var(--err); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* preview: the video takes all the height left over by the timeline */
+  .preview-card { display: flex; flex-direction: column; min-height: 0; height: 100%; width: max(330px, calc((100vh - 330px) * var(--ar, .5625) + 26px)); max-width: 46vw; }
+  .stage-wrap { flex: 1; min-height: 0; display: flex; justify-content: center; }
+  .stage { position: relative; background: #000; border-radius: 10px; overflow: hidden; height: 100%; max-width: 100%; aspect-ratio: var(--ar, .5625);
+    background-image: repeating-conic-gradient(#1a1a1a 0 25%, #111 0 50%); background-size: 24px 24px; }
+  .stage video, .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  .stage video { object-fit: fill; }
+  .stage canvas { cursor: grab; touch-action: none; }
+  .stage canvas.dragging { cursor: grabbing; }
+  .drop { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: var(--muted); font-size: 13px; pointer-events: none; padding: 20px; }
+  .drop b { color: var(--text); display: block; font-size: 15px; margin-bottom: 4px; }
+
+  .transport { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; }
+  .timeline { margin-top: 6px; user-select: none; }
+  .tl-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 6px; height: 22px; }
+  .tl-row .name { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 5px; }
+  .tl-row .name img { width: 14px; height: 14px; object-fit: contain; flex: none; }
+  .tl-row .name b { color: var(--text); }
+  .lane { position: relative; height: 16px; background: var(--panel-2); border-radius: 5px; cursor: pointer; }
+  .lane .fill { position: absolute; top: 0; bottom: 0; right: 0; background: rgba(73,242,100,.16); border-radius: 0 5px 5px 0; pointer-events: none; }
+  .lane .mk { position: absolute; top: 50%; width: 13px; height: 13px; margin: -6.5px 0 0 -6.5px; background: var(--accent); border: 2px solid #0a0a0a; border-radius: 3px; transform: rotate(45deg); cursor: ew-resize; touch-action: none; }
+  .lane .mk.unset { background: #555; }
+  .lane .mk:hover, .lane .mk.drag { box-shadow: 0 0 0 3px rgba(73,242,100,.35); }
+  .lane.scrub { height: 18px; background: #202020; border: 1px solid var(--line); }
+  .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; pointer-events: none; z-index: 2; }
+  .ticks { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); padding-left: 110px; margin-top: 1px; gap: 8px; font-variant-numeric: tabular-nums; }
+
+  /* matches: one compact block per match */
+  #matches { display: grid; gap: 6px; }
+  .match { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; display: grid; gap: 4px; }
+  .match.sel { border-color: rgba(73,242,100,.55); }
+  .mrow { display: grid; grid-template-columns: 14px minmax(0, 1fr) 62px 62px minmax(0, 1fr); gap: 6px; align-items: center; }
+  .mrow .idx { font-size: 11px; color: var(--muted); font-weight: 700; text-align: center; }
+  .mrow .acts { display: flex; gap: 3px; }
+  .mrow .acts .btn { padding: 2px 6px; font-size: 11px; border-radius: 6px; }
+  .team { position: relative; display: flex; gap: 6px; align-items: center; min-width: 0; }
+  .team[data-side="away"] { flex-direction: row-reverse; }
+  .team[data-side="away"] input { text-align: right; }
+  .team .badge { width: 30px; height: 30px; border-radius: 8px; background: #1a1a1a; border: 1px solid var(--line); display: grid; place-items: center; flex: none; overflow: hidden; cursor: pointer; }
+  .team .badge img { width: 25px; height: 25px; object-fit: contain; }
+  .team .badge span { font-size: 13px; color: var(--muted); }
+  .team input[type=text] { padding: 5px 8px; font-size: 13px; font-weight: 600; }
+  .results { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; right: 0; min-width: 220px; background: #202020; border: 1px solid #3a3a3a; border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.5); max-height: 260px; overflow: auto; padding: 4px; }
+  .results button { display: flex; width: 100%; align-items: center; gap: 9px; padding: 6px 8px; border: 0; background: none; border-radius: 7px; cursor: pointer; text-align: left; }
+  .results button:hover, .results button.hi { background: rgba(255,255,255,.07); }
+  .results img { width: 26px; height: 26px; object-fit: contain; flex: none; }
+  .results small { display: block; color: var(--muted); font-size: 11px; line-height: 1.2; }
+  .results .msg { padding: 8px; color: var(--muted); font-size: 12px; }
+  .score input.num { text-align: center; font-weight: 800; font-size: 17px; padding: 3px 2px; }
+  .at { display: flex; align-items: center; gap: 2px; }
+  .at input::-webkit-inner-spin-button, .at input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .at input { -moz-appearance: textfield; padding: 2px 3px !important; font-size: 11px; text-align: center; border-radius: 6px !important; min-width: 0; }
+  .at .btn { padding: 1px 4px; font-size: 11px; border-radius: 6px; }
+  .mrow.times .hint { font-size: 10.5px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* look: two small columns */
+  .look-card { flex: 1; min-height: 0; overflow: hidden; }
+  .ctl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 14px; }
+  .ctl .lbl { font-size: 10px; margin-bottom: 2px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctl .top { display: flex; justify-content: space-between; gap: 4px; }
+  .ctl .top b { font-size: 11px; font-variant-numeric: tabular-nums; color: var(--text); }
+  .ctl input[type=range] { margin: 0; height: 16px; }
+  .ctl select { padding: 5px 7px; font-size: 12.5px; }
+  .ctl input[type=color] { width: 28px; height: 28px; }
+
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--panel-2); border: 1px solid var(--line); }
+  .bar { height: 8px; background: var(--panel-2); border-radius: 999px; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--grad); transition: width .3s; }
+  .note { font-size: 12px; color: var(--muted); }
+  .note.err { color: var(--err); } .note.ok { color: var(--accent); }
+  .tip { background: rgba(73,242,100,.1); border: 1px solid rgba(73,242,100,.3); border-radius: 10px; padding: 8px 11px; font-size: 12px; color: #80f593; }
+  /* My videos */
+  .modal { position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.65); backdrop-filter: blur(6px); display: grid; place-items: center; padding: 24px; }
+  .modal-box { width: min(1200px, 100%); height: min(860px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  .vid-grid { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; align-content: start; padding: 2px; }
+  .vid { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+  .vid video { width: 100%; aspect-ratio: 9/16; background: #000; display: block; object-fit: contain; }
+  .vid .info { padding: 8px 10px 4px; }
+  .vid .info b { font-size: 14px; }
+  .vid .info .note { font-size: 11px; }
+  .vid .acts { display: flex; gap: 4px; padding: 6px 8px 8px; }
+  .vid .acts .btn { flex: 1; padding: 5px 4px; font-size: 11.5px; }
+  .vid.new { border-color: rgba(73,242,100,.6); }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(20px); background: #222; border: 1px solid #3a3a3a; padding: 9px 16px; border-radius: 10px; opacity: 0; transition: .2s; pointer-events: none; z-index: 50; font-size: 13px; }
+  #toast.on { opacity: 1; transform: translateX(-50%); }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside>
+    <div class="logo">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7af78f"/><stop offset=".5" stop-color="#49f264"/><stop offset="1" stop-color="#1fd43f"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#g)"/><circle cx="16" cy="16" r="8.5" fill="none" stroke="#0a0a0a" stroke-width="2.4"/><path d="M16 11.5l4.2 3-1.6 5h-5.2l-1.6-5z" fill="#0a0a0a"/></svg>
+      <div>sayed212<small>Score reels</small></div>
+    </div>
+
+    <div class="side-sec">
+      <span class="lbl">1 · Video</span>
+      <button class="btn" id="pickVideo">⬆ Upload video</button>
+      <input type="file" id="videoFile" accept="video/*" class="hidden">
+      <div class="note" id="videoInfo">No video yet</div>
+    </div>
+
+    <div class="side-sec">
+      <span class="lbl">Template</span>
+      <select id="tplSelect" title="Saved templates (positions, sizes, font, colors)"><option value="">— saved templates —</option></select>
+      <div class="row" style="flex-wrap:nowrap">
+        <button class="btn sm grow" id="tplLoad">Load</button>
+        <button class="btn sm grow" id="tplSave" title="Save the current look and positions as a template">💾 Save</button>
+        <button class="btn sm danger" id="tplDelete" title="Delete the selected template">🗑</button>
+      </div>
+    </div>
+
+    <div class="side-sec">
+      <span class="lbl">WhatsApp</span>
+      <div class="row" style="align-items:flex-start;flex-wrap:nowrap"><span class="dot" id="waDot" style="margin-top:6px;flex:none"></span><span class="note" id="waText" style="color:var(--text)">Not connected</span></div>
+      <button class="btn sm" id="waConnect">Connect WhatsApp</button>
+      <div class="row hidden" id="waMore" style="flex-wrap:nowrap"><button class="btn sm grow" id="waCheck" title="Look for the group again">↻ Check group</button><button class="btn sm danger" id="waLogout" title="Unlink this app from WhatsApp">Log out</button></div>
+    </div>
+
+    <div class="grow-space"></div>
+
+    <div class="side-sec">
+      <span class="lbl">3 · Export</span>
+      <select id="outSize"></select>
+      <button class="btn primary big" id="exportBtn">Export MP4</button>
+      <button class="btn big" id="exportSendBtn" style="border-color:rgba(37,211,102,.5)" title="Export, then send it to the WhatsApp group “SAYED212 videos” as a document">📤 Export &amp; send</button>
+      <div class="bar hidden" id="expBar"><i></i></div>
+      <div class="note" id="expNote"></div>
+      <a class="hidden" id="dlLink" href="#"></a>
+      <button class="btn" id="myVideosBtn">🎬 My videos <span class="pill" id="myVideosCount" style="padding:0 7px;font-size:11px">0</span></button>
+    </div>
+  </aside>
+
+  <main>
+    <div class="card preview-card">
+      <div class="stage-wrap">
+        <div class="stage" id="stage">
+          <video id="video" playsinline preload="auto"></video>
+          <div class="drop" id="dropHint"><div><b>Drop a vertical video here</b>or use “Upload video” on the left</div></div>
+          <canvas id="cv" width="1080" height="1920"></canvas>
+        </div>
+      </div>
+      <div class="transport">
+        <button class="btn sm" id="playBtn" style="min-width:64px">▶ Play</button>
+        <span class="time" id="timeLbl">0:00.0 / 0:00.0</span>
+        <span class="grow"></span>
+        <label class="check" style="font-size:12px"><input type="checkbox" id="showAll"> Show all scores</label>
+      </div>
+      <div class="timeline" id="timeline"></div>
+      <div class="ticks" id="ticks"></div>
+    </div>
+
+    <div class="col">
+      <div class="card">
+        <div class="card-head">
+          <h2>2 · Matches</h2>
+          <span class="note grow">Type a team (name, PSG, MAR…) and the scores. Drag a match on the video to move it.</span>
+          <button class="btn sm" id="defTiming" title="Match 1: home then away at the start; next matches: both scores together, spread to the end">⏱ Default timing</button>
+          <button class="btn sm" id="defPos" title="Put every match back at its default position">⟲ Default positions</button>
+          <button class="btn sm" id="addRow">＋ Add match</button>
+        </div>
+        <div id="matches"></div>
+        <input type="file" id="logoFile" accept="image/*" class="hidden">
+      </div>
+
+      <div class="card look-card">
+        <div class="card-head"><h2>Look</h2><span class="note grow">Set once, then save it as a template.</span></div>
+        <div class="ctl-grid" id="styleCtl"></div>
+      </div>
+    </div>
+  </main>
+</div>
+<div id="toast"></div>
+
+<!-- WhatsApp QR code (first connection) -->
+<div class="modal hidden" id="qrModal">
+  <div class="modal-box" style="width:min(420px,100%);height:auto;align-items:center;text-align:center;gap:10px">
+    <div class="card-head" style="width:100%"><h2>Connect WhatsApp</h2><span class="grow"></span><button class="btn sm" id="qrClose" title="Cancel">✕</button></div>
+    <img id="qrImg" alt="QR code" style="width:280px;height:280px;border-radius:12px;background:#fff;padding:8px">
+    <div class="note" style="color:var(--text);font-size:13px;line-height:1.6">On your phone open <b>WhatsApp → Settings → Linked devices → Link a device</b>, then scan this code.</div>
+    <div class="note">You only do this once. Videos go to the group <b style="color:var(--text)">“SAYED212 videos”</b> as documents.</div>
+  </div>
+</div>
+
+<!-- My videos: everything exported so far -->
+<div class="modal hidden" id="videosModal">
+  <div class="modal-box">
+    <div class="card-head" style="margin-bottom:12px">
+      <h2>🎬 My videos <span class="pill" id="videosTotal"></span></h2>
+      <span class="grow"></span>
+      <button class="btn sm" id="videosRefresh">↻ Refresh</button>
+      <button class="btn sm" id="videosClose" title="Close (Esc)">✕</button>
+    </div>
+    <div class="vid-grid" id="videosGrid"></div>
+  </div>
+</div>
+
+<script src="leagues.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const REF_W = 1080, REF_H = 1920;
+const FONTS = ['Montserrat', 'Inter', 'Poppins', 'Oswald', 'Anton', 'Bebas Neue', 'Roboto Condensed', 'Arial Black', 'Impact'];
+
+// Default look, measured from the reference reel (1080×1920).
+const DEFAULT_STYLE = {
+  font: 'Montserrat', nameWeight: 800, scoreWeight: 900,
+  logoSize: 140, logoDist: 270, scoreDist: 133, nameSize: 31, nameGap: 21, scoreSize: 75, scoreY: 15, scoreX: 6,
+  textColor: '#ffffff', strokeColor: '#111111', nameStroke: 3, scoreStroke: 6, shadow: true,
+  scoreAnim: 'none', animDur: 0.45,
+};
+const DEFAULT_ROWS_Y = [695, 1030, 1342]; // the reference reel's 3 rows
+// Default height of each match for any number of matches: the reference positions for up to 3,
+// then evenly spaced from the same top down to y=1660 (name still clear of the bottom).
+function defaultRowsY(n) {
+  if (n <= 3) return DEFAULT_ROWS_Y.slice(0, n);
+  const gap = Math.min(323, (1660 - 695) / (n - 1));
+  return Array.from({ length: n }, (_, i) => Math.round(695 + gap * i));
+}
+const atDefaultPositions = () => { const ys = defaultRowsY(state.rows.length); return state.rows.every((r, i) => !r.x && Math.abs(r.y - ys[i]) <= 2); };
+function applyDefaultPositions() {
+  const ys = defaultRowsY(state.rows.length);
+  state.rows.forEach((r, i) => { r.x = 0; r.y = ys[i]; });
+}
+const emptyTeam = () => ({ name: '', logo: '' });
+const newRow = (y) => ({ x: 0, y, home: emptyTeam(), away: emptyTeam(), hs: '', as: '', hAt: null, aAt: null });
+
+// Default score timing, from the reference reel (14.4s): match 1 home at 6.7% of the video,
+// match 1 away at 15.3%, then every next match shows both scores together, spread from 38.1% to 87.6%.
+function defaultTimes(n, D) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    if (i === 0) { out.push([0.067 * D, 0.153 * D]); continue; }
+    const f = n <= 2 ? 0.381 : 0.381 + (0.876 - 0.381) * (i - 1) / (n - 2);
+    out.push([f * D, f * D]);
+  }
+  return out.map(([h, a]) => [Math.round(h * 100) / 100, Math.round(a * 100) / 100]);
+}
+const defaultAt = (i, sd) => defaultTimes(state.rows.length, duration())[i][sd === 'h' ? 0 : 1];
+function applyDefaultTiming() {
+  defaultTimes(state.rows.length, duration()).forEach(([h, a], i) => { state.rows[i].hAt = h; state.rows[i].aAt = a; });
+  persist(); updateTimeline(); syncAtInputs(); redraw();
+}
+
+let state = load() || { v: 5, style: { ...DEFAULT_STYLE }, rows: DEFAULT_ROWS_Y.map(newRow), video: null };
+// One-time switch to the new default look (keeps teams and scores).
+if (state.v !== 5) {
+  state.v = 5; state.style = { ...DEFAULT_STYLE };
+  applyDefaultPositions();
+}
+state.style = { ...DEFAULT_STYLE, ...state.style };
+let selRow = 0;
+
+function load() { try { return JSON.parse(localStorage.getItem('sayed212')); } catch { return null; } }
+let saveT;
+function persist() { clearTimeout(saveT); saveT = setTimeout(() => localStorage.setItem('sayed212', JSON.stringify(state)), 250); }
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 2200); }
+const fmt = (s) => { s = Math.max(0, s || 0); const m = Math.floor(s / 60); return `${m}:${(s - m * 60).toFixed(1).padStart(4, '0')}`; };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function api(url, opts) { const r = await fetch(url, opts); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.statusText); return j; }
+
+// ---------- video ----------
+const video = $('#video');
+const duration = () => (video.duration && isFinite(video.duration)) ? video.duration : (state.video?.duration || 10);
+
+function setVideo(v) {
+  state.video = v; persist();
+  if (!v) { video.removeAttribute('src'); $('#dropHint').classList.remove('hidden'); $('#videoInfo').textContent = 'No video yet'; updateAR(); return; }
+  video.src = v.url;
+  $('#dropHint').classList.add('hidden');
+  $('#videoInfo').textContent = `${v.width}×${v.height} · ${v.duration.toFixed(1)}s · ${v.hasAudio ? 'with audio' : 'no audio'}`;
+  updateAR(); fillOutSizes();
+}
+video.addEventListener('error', () => { if (state.video) { toast('Video not found any more — upload it again'); setVideo(null); } });
+video.addEventListener('loadedmetadata', () => { buildTimeline(); redraw(); });
+
+async function uploadVideo(file) {
+  if (!file) return;
+  $('#videoInfo').textContent = 'Uploading…';
+  try {
+    const v = await api('/api/upload-video', { method: 'POST', headers: { 'x-filename': file.name }, body: file });
+    setVideo(v);
+    // New reel: put every score on the default timing for this video's length.
+    applyDefaultTiming(); toast('Video ready · score times set to the default timing');
+  } catch (e) { $('#videoInfo').textContent = 'Upload failed: ' + e.message; }
+}
+$('#pickVideo').onclick = () => $('#videoFile').click();
+$('#videoFile').onchange = (e) => uploadVideo(e.target.files[0]);
+$('#stage').addEventListener('dragover', (e) => e.preventDefault());
+$('#stage').addEventListener('drop', (e) => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('video')) uploadVideo(f); });
+
+$('#playBtn').onclick = () => video.paused ? video.play() : video.pause();
+video.addEventListener('play', () => $('#playBtn').textContent = '❚❚ Pause');
+video.addEventListener('pause', () => $('#playBtn').textContent = '▶ Play');
+$('#showAll').onchange = redraw;
+
+// Canvas uses the output's shape; template coordinates live in a 1080×1920 space.
+function canvasSize() {
+  const v = state.video;
+  if (!v) return [REF_W, REF_H];
+  return [REF_W, Math.round(REF_W * v.height / v.width)];
+}
+function updateAR() {
+  const [w, h] = canvasSize();
+  document.documentElement.style.setProperty('--ar', w / h);
+  const cv = $('#cv'); cv.width = w; cv.height = h;
+  redraw();
+}
+
+// ---------- drawing ----------
+const imgs = new Map();
+function getImg(url) {
+  if (!url) return null;
+  let im = imgs.get(url);
+  if (!im) { im = new Image(); im.onload = redraw; im.src = url; imgs.set(url, im); }
+  return im.complete && im.naturalWidth ? im : null;
+}
+const fitBox = (W, H) => { const s = Math.min(W / REF_W, H / REF_H); return { s, ox: (W - REF_W * s) / 2, oy: (H - REF_H * s) / 2 }; };
+const fontStr = (w, size) => `${w} ${size}px "${state.style.font}", "Arial Black", sans-serif`;
+
+function strokeText(ctx, text, x, y, size, weight, stroke) {
+  const st = state.style;
+  ctx.font = fontStr(weight, size);
+  ctx.lineJoin = 'round'; ctx.miterLimit = 2;
+  if (st.shadow) { ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = size * 0.25; ctx.shadowOffsetY = size * 0.06; ctx.fillStyle = st.strokeColor; ctx.fillText(text, x, y); ctx.restore(); }
+  if (stroke > 0) { ctx.strokeStyle = st.strokeColor; ctx.lineWidth = stroke * 2; ctx.strokeText(text, x, y); }
+  ctx.fillStyle = st.textColor; ctx.fillText(text, x, y);
+}
+function drawTeam(ctx, team, x, y) {
+  const st = state.style, L = st.logoSize;
+  const im = getImg(team.logo);
+  if (im) {
+    const k = Math.min(L / im.naturalWidth, L / im.naturalHeight);
+    const w = im.naturalWidth * k, h = im.naturalHeight * k;
+    ctx.save();
+    if (st.shadow) { ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = L * 0.12; ctx.shadowOffsetY = L * 0.03; }
+    ctx.drawImage(im, x - w / 2, y - h / 2, w, h);
+    ctx.restore();
+  }
+  if (team.name) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    strokeText(ctx, team.name, x, y + L / 2 + st.nameGap, st.nameSize, st.nameWeight, st.nameStroke);
+  }
+}
+function scorePos(row, side) { const st = state.style; return [REF_W / 2 + row.x + (Number(st.scoreX) || 0) + (side === 'h' ? -st.scoreDist : st.scoreDist), row.y + (Number(st.scoreY) || 0)]; }
+// ---------- score intro animations ----------
+// Each one maps progress p (0 → 1) to scale / offset (in score heights) / rotation / opacity.
+const easeOut = (p) => 1 - Math.pow(1 - p, 3);
+const backOut = (p) => { const c1 = 2.2, c3 = c1 + 1; return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2); };
+const bounceOut = (p) => { const n = 7.5625, d = 2.75; if (p < 1 / d) return n * p * p; if (p < 2 / d) return n * (p -= 1.5 / d) * p + .75; if (p < 2.5 / d) return n * (p -= 2.25 / d) * p + .9375; return n * (p -= 2.625 / d) * p + .984375; };
+const ANIMS = {
+  none: { label: 'None (just appears)', f: () => ({}) },
+  pop: { label: 'Pop', f: (p) => ({ s: Math.max(0, backOut(p)), a: Math.min(1, p * 4) }) },
+  fade: { label: 'Fade in', f: (p) => ({ a: easeOut(p) }) },
+  slideUp: { label: 'Slide up', f: (p) => ({ dy: (1 - easeOut(p)) * 0.8, a: easeOut(p) }) },
+  drop: { label: 'Drop + bounce', f: (p) => ({ dy: -(1 - bounceOut(p)) * 1.2, a: Math.min(1, p * 5) }) },
+  slam: { label: 'Slam (big → small)', f: (p) => ({ s: 1 + (1 - easeOut(p)) * 1.8, a: Math.min(1, p * 2.5) }) },
+  side: { label: 'Slide from the side', f: (p, sd) => ({ dx: (sd === 'h' ? -1 : 1) * (1 - easeOut(p)) * 1.4, a: easeOut(p) }) },
+  flip: { label: 'Flip', f: (p) => ({ sx: Math.max(0.02, backOut(p)), a: Math.min(1, p * 3) }) },
+  spin: { label: 'Spin in', f: (p) => ({ s: easeOut(p), rot: (1 - easeOut(p)) * -Math.PI * 2, a: Math.min(1, p * 3) }) },
+};
+const animOf = () => ANIMS[state.style.scoreAnim] || ANIMS.pop;
+const animDur = () => Math.max(0.05, Number(state.style.animDur) || 0.45);
+function drawScore(ctx, row, side, p = 1) {
+  const st = state.style, val = String(side === 'h' ? row.hs : row.as).trim();
+  if (!val || p <= 0) return;
+  const [x, y] = scorePos(row, side);
+  const k = p >= 1 ? {} : animOf().f(p, side);
+  const S = st.scoreSize, sc = k.s ?? 1;
+  ctx.save();
+  ctx.globalAlpha *= Math.max(0, Math.min(1, k.a ?? 1));
+  ctx.translate(x + (k.dx || 0) * S, y + (k.dy || 0) * S);
+  if (k.rot) ctx.rotate(k.rot);
+  ctx.scale(sc * (k.sx ?? 1), sc);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  strokeText(ctx, val, 0, S * 0.04, S, st.scoreWeight, st.scoreStroke);
+  ctx.restore();
+}
+// How far an intro moves the score outside its resting box (for the export crop).
+function animReach(side) {
+  let s = 1, dx = 0, dy = 0;
+  for (let i = 0; i <= 60; i++) { const k = animOf().f(i / 60, side); s = Math.max(s, (k.s ?? 1) * Math.max(1, k.sx ?? 1)); dx = Math.max(dx, Math.abs(k.dx || 0)); dy = Math.max(dy, Math.abs(k.dy || 0)); }
+  if (animOf().f(0.5, side).rot) s = Math.max(s, 1.5);
+  return { s, dx, dy };
+}
+let demoStart = 0; // wall-clock start of the "play intro" demo in the preview
+// mode: 'time' (scores by their show-at time), 'all', 'none'
+function drawScene(ctx, W, H, t, mode, guides) {
+  const { s, ox, oy } = fitBox(W, H);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+  ctx.setTransform(s, 0, 0, s, ox, oy);
+  const st = state.style;
+  state.rows.forEach((row, i) => {
+    const cx = REF_W / 2 + row.x;
+    if (guides && i === selRow) {
+      ctx.save(); ctx.strokeStyle = 'rgba(73,242,100,.7)'; ctx.setLineDash([10, 8]); ctx.lineWidth = 3;
+      const hw = st.logoDist + st.logoSize / 2 + 20, top = row.y - st.logoSize / 2 - 16, bot = row.y + st.logoSize / 2 + st.nameGap + st.nameSize * 1.3 + 12;
+      ctx.strokeRect(cx - hw, top, hw * 2, bot - top); ctx.restore();
+    }
+    if (guides && !row.home.logo && !row.home.name && !row.away.logo && !row.away.name) {
+      ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 3; ctx.setLineDash([8, 8]);
+      for (const dx of [-st.logoDist, st.logoDist]) { ctx.beginPath(); ctx.arc(cx + dx, row.y, st.logoSize / 2, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      ctx.restore();
+    }
+    drawTeam(ctx, row.home, cx - st.logoDist, row.y);
+    drawTeam(ctx, row.away, cx + st.logoDist, row.y);
+    for (const side of ['h', 'a']) {
+      const at = side === 'h' ? row.hAt : row.aAt;
+      let p = -1;
+      if (mode === 'all') p = 1;
+      else if (mode === 'time' && at != null && t >= at) p = state.style.scoreAnim === 'none' ? 1 : (t - at) / animDur();
+      if (p >= 0 && guides && demoStart) p = Math.min(p, (performance.now() - demoStart) / 1000 / animDur());
+      if (p >= 0) drawScore(ctx, row, side, Math.max(0.001, p));
+    }
+  });
+}
+
+let rafPending = false;
+function redraw() { if (!rafPending) { rafPending = true; requestAnimationFrame(() => { rafPending = false; paint(); }); } }
+function paint() {
+  const cv = $('#cv');
+  drawScene(cv.getContext('2d'), cv.width, cv.height, video.currentTime || 0, $('#showAll').checked ? 'all' : 'time', true);
+  $('#timeLbl').textContent = `${fmt(video.currentTime)} / ${fmt(duration())}`;
+  const pct = (video.currentTime || 0) / duration() * 100;
+  document.querySelectorAll('.playhead').forEach((p) => p.style.left = pct + '%');
+}
+(function tick() {
+  if (demoStart && (performance.now() - demoStart) / 1000 > animDur() + 0.1) { demoStart = 0; paint(); }
+  if (!video.paused || demoStart) paint();
+  requestAnimationFrame(tick);
+})();
+function playIntroDemo() { demoStart = performance.now(); }
+video.addEventListener('seeked', redraw); video.addEventListener('timeupdate', redraw);
+document.fonts.addEventListener?.('loadingdone', redraw);
+
+// drag rows on the preview
+(function dragRows() {
+  const cv = $('#cv'); let drag = null;
+  const toRef = (e) => { const r = cv.getBoundingClientRect(); const { s, ox, oy } = fitBox(cv.width, cv.height); const k = cv.width / r.width; return [((e.clientX - r.left) * k - ox) / s, ((e.clientY - r.top) * k - oy) / s]; };
+  cv.addEventListener('pointerdown', (e) => {
+    const [x, y] = toRef(e); const st = state.style;
+    let best = -1, bd = 1e9;
+    state.rows.forEach((r, i) => { const d = Math.abs(r.y + st.nameSize * .6 - y); if (d < bd && Math.abs(x - REF_W / 2 - r.x) < st.logoDist + st.logoSize) { bd = d; best = i; } });
+    if (best < 0 || bd > st.logoSize) return;
+    selRow = best; renderMatches(); redraw();
+    const r = state.rows[best];
+    drag = { r, x0: x, y0: y, rx: r.x, ry: r.y, moved: false };
+    cv.setPointerCapture(e.pointerId); cv.classList.add('dragging');
+  });
+  cv.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const [x, y] = toRef(e);
+    let nx = Math.round(drag.rx + x - drag.x0), ny = Math.round(drag.ry + y - drag.y0);
+    if (Math.abs(nx) < 14) nx = 0; // snap to center
+    drag.r.x = nx; drag.r.y = Math.max(0, Math.min(REF_H, ny)); drag.moved = true; redraw();
+  });
+  const end = () => { if (drag?.moved) persist(); drag = null; cv.classList.remove('dragging'); };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+})();
+
+// ---------- timeline ----------
+function scoreList() {
+  const out = [];
+  state.rows.forEach((r, i) => { out.push({ i, side: 'h', team: r.home, val: r.hs }); out.push({ i, side: 'a', team: r.away, val: r.as }); });
+  return out;
+}
+function getAt(i, side) { return side === 'h' ? state.rows[i].hAt : state.rows[i].aAt; }
+function setAt(i, side, t) {
+  const r = state.rows[i];
+  t = t == null ? null : Math.round(Math.max(0, Math.min(duration(), t)) * 10) / 10;
+  if (side === 'h') r.hAt = t; else r.aAt = t;
+  persist(); updateTimeline(); syncAtInputs(); redraw();
+}
+function buildTimeline() {
+  const tl = $('#timeline'); tl.innerHTML = '';
+  const scrub = document.createElement('div');
+  scrub.className = 'tl-row';
+  scrub.innerHTML = `<div class="name"><b>Playhead</b></div><div class="lane scrub"><div class="playhead"></div></div>`;
+  tl.appendChild(scrub);
+  const lane = scrub.querySelector('.lane');
+  const seekFrom = (e) => { const r = lane.getBoundingClientRect(); video.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * duration(); redraw(); };
+  lane.addEventListener('pointerdown', (e) => { lane.setPointerCapture(e.pointerId); seekFrom(e); lane.onpointermove = seekFrom; });
+  lane.addEventListener('pointerup', () => { lane.onpointermove = null; });
+
+  for (const sc of scoreList()) {
+    const row = document.createElement('div');
+    row.className = 'tl-row'; row.dataset.key = sc.i + sc.side;
+    row.innerHTML = `<div class="name"></div><div class="lane"><div class="fill"></div><div class="playhead"></div><div class="mk" title="Drag to set when this score appears"></div></div>`;
+    tl.appendChild(row);
+    const ln = row.querySelector('.lane'), mk = row.querySelector('.mk');
+    const tAt = (e) => { const r = ln.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * duration(); };
+    ln.addEventListener('pointerdown', (e) => {
+      ln.setPointerCapture(e.pointerId); mk.classList.add('drag');
+      setAt(sc.i, sc.side, tAt(e)); video.currentTime = getAt(sc.i, sc.side);
+      ln.onpointermove = (ev) => { setAt(sc.i, sc.side, tAt(ev)); video.currentTime = getAt(sc.i, sc.side); };
+    });
+    ln.addEventListener('pointerup', () => { ln.onpointermove = null; mk.classList.remove('drag'); });
+  }
+  const ticks = $('#ticks'); const d = duration(); ticks.innerHTML = '';
+  for (let k = 0; k <= 4; k++) ticks.insertAdjacentHTML('beforeend', `<span>${fmt(d * k / 4)}</span>`);
+  updateTimeline(); redraw();
+}
+function updateTimeline() {
+  const d = duration();
+  for (const sc of scoreList()) {
+    const row = document.querySelector(`.tl-row[data-key="${sc.i}${sc.side}"]`);
+    if (!row) continue;
+    const at = getAt(sc.i, sc.side);
+    const label = sc.team.name || (sc.side === 'h' ? `Match ${sc.i + 1} home` : `Match ${sc.i + 1} away`);
+    row.querySelector('.name').innerHTML = `${sc.team.logo ? `<img src="${esc(sc.team.logo)}">` : ''}<span>${esc(label)}</span> <b>${esc(String(sc.val).trim() || '–')}</b>`;
+    const mk = row.querySelector('.mk'), fill = row.querySelector('.fill');
+    mk.classList.toggle('unset', at == null);
+    mk.style.left = (at == null ? 0 : at / d * 100) + '%';
+    fill.style.left = (at == null ? 100 : at / d * 100) + '%';
+  }
+}
+
+// ---------- matches ----------
+let logoTarget = null;
+function renderMatches() {
+  const box = $('#matches'); box.innerHTML = '';
+  state.rows.forEach((r, i) => {
+    const el = document.createElement('div');
+    el.className = 'match' + (i === selRow ? ' sel' : '');
+    const team = (side) => `<div class="team" data-side="${side}">
+      <div class="badge" title="Upload your own logo">${r[side].logo ? `<img src="${esc(r[side].logo)}">` : '<span>⬆</span>'}</div>
+      <input type="text" class="grow" placeholder="${side === 'home' ? 'Home' : 'Away'} team…" value="${esc(r[side].name)}" autocomplete="off"></div>`;
+    const score = (sd) => `<div class="score" data-s="${sd}"><input type="text" class="num" maxlength="3" placeholder="–" value="${esc(sd === 'h' ? r.hs : r.as)}" title="${sd === 'h' ? 'Home' : 'Away'} score"></div>`;
+    const at = (sd) => `<div class="at" data-s="${sd}"><input type="number" step="0.1" min="0" placeholder="sec" value="${(sd === 'h' ? r.hAt : r.aAt) ?? ''}" title="Show this score at (seconds)"><button class="btn" data-act="here" title="Show at the playhead time">⌖</button></div>`;
+    el.innerHTML = `
+      <div class="mrow"><span class="idx">${i + 1}</span>${team('home')}${score('h')}${score('a')}${team('away')}</div>
+      <div class="mrow times"><span></span>
+        <div class="acts"><button class="btn" data-act="up" title="Move up">↑</button><button class="btn" data-act="down" title="Move down">↓</button><button class="btn danger" data-act="del" title="Remove match">✕</button></div>
+        ${at('h')}${at('a')}<span class="hint">show at (sec) · ⌖ = playhead</span></div>`;
+    box.appendChild(el);
+    el.addEventListener('pointerdown', () => { if (selRow !== i) { selRow = i; box.querySelectorAll('.match').forEach((m, k) => m.classList.toggle('sel', k === i)); redraw(); } });
+    for (const side of ['home', 'away']) {
+      const tEl = el.querySelector(`.team[data-side="${side}"]`);
+      wireTeam(tEl, r, side);
+    }
+    for (const sd of ['h', 'a']) {
+      const sEl = el.querySelector(`.score[data-s="${sd}"]`);
+      sEl.querySelector('.num').addEventListener('input', (e) => {
+        r[sd === 'h' ? 'hs' : 'as'] = e.target.value;
+        if (e.target.value.trim() && getAt(i, sd) == null) setAt(i, sd, defaultAt(i, sd));
+        persist(); updateTimeline(); redraw();
+      });
+      const atEl = el.querySelector(`.at[data-s="${sd}"]`);
+      atEl.querySelector('input').addEventListener('change', (e) => setAt(i, sd, e.target.value === '' ? null : Number(e.target.value)));
+      atEl.querySelector('[data-act="here"]').onclick = () => setAt(i, sd, video.currentTime || 0);
+    }
+    el.querySelector('[data-act="del"]').onclick = () => { if (state.rows.length > 1 && confirm(`Remove match ${i + 1}?`)) { state.rows.splice(i, 1); selRow = Math.min(selRow, state.rows.length - 1); refreshAll(); } };
+    el.querySelector('[data-act="up"]').onclick = () => swapRows(i, i - 1);
+    el.querySelector('[data-act="down"]').onclick = () => swapRows(i, i + 1);
+  });
+}
+function syncAtInputs() {
+  document.querySelectorAll('.match').forEach((el, i) => {
+    for (const sd of ['h', 'a']) {
+      const inp = el.querySelector(`.at[data-s="${sd}"] input`);
+      const at = getAt(i, sd);
+      if (inp && document.activeElement !== inp) inp.value = at ?? '';
+    }
+  });
+}
+// Swaps the contents (teams/scores/times) but keeps each slot's position.
+function swapRows(a, b) {
+  if (b < 0 || b >= state.rows.length) return;
+  const A = state.rows[a], B = state.rows[b];
+  for (const k of ['home', 'away', 'hs', 'as', 'hAt', 'aAt']) [A[k], B[k]] = [B[k], A[k]];
+  selRow = b; refreshAll();
+}
+$('#defTiming').onclick = () => { applyDefaultTiming(); toast('Score times set to the default timing'); };
+$('#defPos').onclick = () => { applyDefaultPositions(); refreshAll(); toast('Matches moved to their default positions'); };
+$('#addRow').onclick = () => {
+  // Matches still at their default spots: re-space all of them for the new count.
+  // Moved by hand: keep them, and put the new one below the last.
+  const wasDefault = atDefaultPositions();
+  const last = state.rows[state.rows.length - 1];
+  const gap = state.rows.length > 1 ? last.y - state.rows[state.rows.length - 2].y : 335;
+  const r = newRow(Math.min(REF_H - 150, (last?.y ?? 600) + gap)); r.x = last?.x || 0;
+  state.rows.push(r);
+  if (wasDefault) applyDefaultPositions();
+  selRow = state.rows.length - 1; refreshAll();
+};
+
+function wireTeam(el, row, side) {
+  const input = el.querySelector('input'); let box = null, timer, results = [], hi = -1, seq = 0;
+  const close = () => { box?.remove(); box = null; hi = -1; };
+  const pick = async (t) => {
+    if (t.lazy) { show('<div class="msg">Loading logo…</div>'); try { t = (await resolveTeam(t.name)) || t; } catch {} }
+    if (!t.logo) return show('<div class="msg">No logo found for this team. Upload one with the ⬆ box.</div>');
+    row[side] = { name: t.name, logo: t.logo }; addRecent(t); close(); persist(); renderMatches(); updateTimeline(); redraw();
+  };
+  const show = (html) => { if (!box) { box = document.createElement('div'); box.className = 'results'; el.appendChild(box); } box.innerHTML = html; };
+  const renderResults = (searching) => {
+    if (!results.length) return show(searching ? '<div class="msg">Searching online…</div>' : '<div class="msg">No team found. Try the full name or a short name (PSG, Barça, MAR…), or upload a logo with the ⬆ box.</div>');
+    show(''); results.slice(0, 12).forEach((t, k) => {
+      const b = document.createElement('button'); b.type = 'button'; if (k === hi) b.className = 'hi';
+      b.innerHTML = `${t.logo ? `<img src="${esc(t.logo)}" loading="lazy">` : '<span style="width:26px;height:26px;border-radius:50%;background:#333;flex:none"></span>'}<div><div>${esc(t.name)}</div><small>${esc(t.league || '')}</small></div>`;
+      b.onmousedown = (e) => { e.preventDefault(); pick(t); };
+      box.appendChild(b);
+    });
+  };
+  input.addEventListener('input', () => {
+    row[side].name = input.value; persist(); updateTimeline(); redraw();
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (!q) return close();
+    // instant: the team list (names, codes, nicknames); online only if that finds almost nothing
+    const my = ++seq;
+    results = localMatches(q); hi = 0;
+    const online = q.length >= 3 && results.length < 3;
+    renderResults(online);
+    if (online) timer = setTimeout(async () => {
+      try {
+        const more = await onlineMatches(q); if (my !== seq || document.activeElement !== input) return;
+        const have = new Set(results.map((t) => fold(t.name)));
+        results = [...results, ...more.filter((t) => !have.has(fold(t.name)))]; renderResults(false);
+      } catch { if (my === seq) renderResults(false); }
+    }, 400);
+  });
+  input.addEventListener('keydown', (e) => {
+    if (!box || !results.length) return;
+    if (e.key === 'ArrowDown') { hi = Math.min(results.length - 1, hi + 1); renderResults(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { hi = Math.max(0, hi - 1); renderResults(); e.preventDefault(); }
+    else if (e.key === 'Enter' && hi >= 0) { pick(results[hi]); e.preventDefault(); }
+    else if (e.key === 'Escape') close();
+  });
+  input.addEventListener('blur', () => setTimeout(close, 150));
+  el.querySelector('.badge').onclick = () => { logoTarget = { row, side }; $('#logoFile').value = ''; $('#logoFile').click(); };
+}
+$('#logoFile').onchange = async (e) => {
+  const f = e.target.files[0]; if (!f || !logoTarget) return;
+  try {
+    const j = await api('/api/upload-logo', { method: 'POST', headers: { 'x-filename': f.name }, body: f });
+    const t = logoTarget.row[logoTarget.side];
+    t.logo = j.logo; if (!t.name) t.name = j.name || f.name.replace(/\.[^.]+$/, '');
+    loadUploads();
+    addRecent(t);
+    persist(); renderMatches(); updateTimeline(); redraw();
+  } catch (err) { toast('Logo upload failed: ' + err.message); }
+};
+
+// Teams picked before (also found by the search).
+function getRecent() { try { return JSON.parse(localStorage.getItem('sayed212-recent')) || []; } catch { return []; } }
+function addRecent(t) {
+  if (!t.logo) return;
+  const list = [{ name: t.name, logo: t.logo }, ...getRecent().filter((x) => x.logo !== t.logo)].slice(0, 60);
+  localStorage.setItem('sayed212-recent', JSON.stringify(list));
+}
+const resolved = new Map(Object.entries(JSON.parse(localStorage.getItem('sayed212-lib') || '{}')));
+const LIB_NAMES = [...new Set(window.TEAMS || [])];
+// Big team catalog (about 1,500 teams with logos), searched instantly while typing.
+let CATALOG = [];
+async function loadCatalog() {
+  for (let k = 0; k < 20 && !CATALOG.length; k++) {
+    try {
+      const seen = new Set();
+      CATALOG = (await api('/api/catalog')).teams
+        .filter((t) => { const k = fold(t.name); if (seen.has(k)) return false; seen.add(k); return true; }) // same team listed in 2 leagues
+        .map((t) => ({ ...t, keys: [t.name, ...(t.alt || [])].map(fold) }));
+      CAT_BY_NAME = new Map(CATALOG.map((t) => [fold(t.name), t]));
+    } catch {}
+    if (!CATALOG.length) await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+let CAT_BY_NAME = new Map();
+let UPLOADS = [];
+async function loadUploads() { try { UPLOADS = (await api('/api/custom-logos')).logos; } catch {} }
+
+// Nicknames / short names people type → the team's name in the list (see leagues.js).
+// Official 3-letter codes (PSG, MAR, RMA, JUV…) already come with the catalog.
+function localMatches(q) {
+  const fq = fold(q).trim();
+  if (!fq) return [];
+  const targets = new Set(Object.entries(window.ALIASES || {})
+    .filter(([a]) => { const fa = fold(a); return fa === fq || (fq.length >= 2 && fa.startsWith(fq)); })
+    .map(([, n]) => fold(n)));
+  const score = (name, alts) => {
+    const fn = fold(name), fa = alts.map(fold);
+    if (targets.has(fn) || fn === fq || fa.includes(fq)) return 0;           // exact name, code or nickname
+    if (fn.startsWith(fq)) return 1;
+    if (fa.some((k) => k.startsWith(fq))) return 2;
+    if (fn.includes(' ' + fq) || fa.some((k) => k.includes(' ' + fq))) return 3; // a word starts with it
+    if (fq.length >= 3 && (fn.includes(fq) || fa.some((k) => k.includes(fq)))) return 4;
+    return 9;
+  };
+  const cands = [];
+  for (const t of CATALOG) {
+    const s = score(t.name, t.alt || []);
+    if (s < 9) cands.push([s, t.name.length, { name: t.name, logo: t.logo, league: decodeURIComponent(t.logo).includes('/countries/') ? 'National team' : t.league }]);
+  }
+  for (const n of LIB_NAMES) {
+    if (CAT_BY_NAME.has(fold(n))) continue;
+    const s = score(n, []); if (s < 9) { const r = resolved.get(n); cands.push([s, n.length, r ? { ...r, league: 'Botola Pro' } : { name: n, league: 'Botola Pro', lazy: true }]); }
+  }
+  for (const t of UPLOADS) if (t.name) { const s = score(t.name, []); if (s < 9) cands.push([s, t.name.length, { name: t.name, logo: t.logo, league: 'My upload' }]); }
+  // recent picks from the online search (catalog teams always use the catalog logo, so countries get flags)
+  for (const t of getRecent()) if (!CAT_BY_NAME.has(fold(t.name))) { const s = score(t.name, []); if (s < 9) cands.push([s, t.name.length, { ...t, league: 'Recent' }]); }
+  cands.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const seen = new Set(), out = [];
+  for (const [, , t] of cands) { const k = fold(t.name); if (!seen.has(k)) { seen.add(k); out.push(t); } }
+  return out;
+}
+// Teams not in any list: TheSportsDB (whole name only, slower).
+async function onlineMatches(q, signal) {
+  const j = await api('/api/search?q=' + encodeURIComponent(q), { signal });
+  return j.teams.filter((t) => t.sport === 'Soccer').map((t) => ({ name: t.name, logo: t.logo, league: [t.league, t.country].filter(Boolean).join(' · ') }));
+}
+const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+// Looks up a known team's logo (saved on disk after the first time).
+async function resolveTeam(n, signal) {
+  if (resolved.has(n)) return resolved.get(n);
+  const team = (await api('/api/team?name=' + encodeURIComponent(n), { signal })).team;
+  if (!team) return null;
+  const t = { name: n, logo: team.logo };
+  resolved.set(n, t); localStorage.setItem('sayed212-lib', JSON.stringify(Object.fromEntries(resolved)));
+  return t;
+}
+// ---------- style controls ----------
+const CTLS = [
+  ['scoreAnim', 'Score intro', 'select', Object.entries(ANIMS).map(([k, v]) => [k, v.label])],
+  ['animDur', 'Intro length (sec)', 'range', 0.1, 1.5, 0.05],
+  ['demo', '▶ Preview intro', 'button'],
+  ['font', 'Font', 'select', FONTS],
+  ['logoSize', 'Logo size', 'range', 40, 300, 1],
+  ['logoDist', 'Logo distance from center', 'range', 120, 520, 1],
+  ['scoreSize', 'Score size', 'range', 30, 220, 1],
+  ['scoreDist', 'Score distance from center', 'range', 20, 400, 1],
+  ['scoreY', 'Score up / down', 'range', -120, 120, 1],
+  ['scoreX', 'Score left / right', 'range', -120, 120, 1],
+  ['nameSize', 'Name size', 'range', 12, 90, 1],
+  ['nameGap', 'Name gap under logo', 'range', -40, 80, 1],
+  ['nameStroke', 'Name outline', 'range', 0, 16, 0.5],
+  ['scoreStroke', 'Score outline', 'range', 0, 24, 0.5],
+  ['nameWeight', 'Name weight', 'select', [500, 600, 700, 800, 900]],
+  ['scoreWeight', 'Score weight', 'select', [600, 700, 800, 900]],
+  ['colors', 'Colors (text / outline)', 'colors'],
+  ['shadow', 'Soft shadow', 'check'],
+];
+function renderStyle() {
+  const box = $('#styleCtl'); box.innerHTML = ''; const st = state.style;
+  for (const [key, label, type, a, b, step] of CTLS) {
+    const c = document.createElement('div'); c.className = 'ctl';
+    if (type === 'range') {
+      c.innerHTML = `<div class="top"><span class="lbl">${label}</span><b>${st[key]}</b></div><input type="range" min="${a}" max="${b}" step="${step}" value="${st[key]}">`;
+      c.querySelector('input').oninput = (e) => { st[key] = Number(e.target.value); c.querySelector('b').textContent = st[key]; persist(); redraw(); };
+      if (key === 'animDur') c.querySelector('input').onchange = playIntroDemo;
+    } else if (type === 'select') {
+      // options are plain values or [value, label] pairs
+      const opt = (o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(st[key]) ? 'selected' : ''}>${esc(l)}</option>`; };
+      c.innerHTML = `<span class="lbl">${label}</span><select>${a.map(opt).join('')}</select>`;
+      c.querySelector('select').onchange = async (e) => {
+        st[key] = isNaN(e.target.value) ? e.target.value : Number(e.target.value); persist(); await loadFonts(); redraw();
+        if (key === 'scoreAnim') playIntroDemo();
+      };
+    } else if (type === 'button') {
+      c.innerHTML = `<span class="lbl">&nbsp;</span><button class="btn sm" style="width:100%" title="Replays the intro on the scores showing now">${label}</button>`;
+      c.querySelector('button').onclick = () => { if (!$('#showAll').checked && !state.rows.some((r, i) => ['h', 'a'].some((sd) => getAt(i, sd) != null && getAt(i, sd) <= video.currentTime && String(sd === 'h' ? r.hs : r.as).trim()))) toast('No score is showing at this time. Tick “Show all scores” or move the playhead.'); playIntroDemo(); };
+    } else if (type === 'colors') {
+      c.innerHTML = `<span class="lbl">${label}</span><div class="row"><input type="color" value="${st.textColor}"><input type="color" value="${st.strokeColor}"></div>`;
+      const [t, s] = c.querySelectorAll('input');
+      t.oninput = () => { st.textColor = t.value; persist(); redraw(); };
+      s.oninput = () => { st.strokeColor = s.value; persist(); redraw(); };
+    } else if (type === 'check') {
+      c.innerHTML = `<span class="lbl">&nbsp;</span><label class="check"><input type="checkbox" ${st[key] ? 'checked' : ''}> ${label}</label>`;
+      c.querySelector('input').onchange = (e) => { st[key] = e.target.checked; persist(); redraw(); };
+    }
+    box.appendChild(c);
+  }
+  const reset = document.createElement('div'); reset.className = 'ctl';
+  reset.innerHTML = `<span class="lbl">&nbsp;</span><button class="btn sm">Reset look</button>`;
+  reset.querySelector('button').title = 'Back to the default look and match positions';
+  reset.querySelector('button').onclick = () => {
+    state.style = { ...DEFAULT_STYLE };
+    applyDefaultPositions();
+    persist(); renderStyle(); loadFonts().then(redraw);
+  };
+  box.appendChild(reset);
+}
+async function loadFonts() {
+  const st = state.style;
+  try { await Promise.all([document.fonts.load(fontStr(st.nameWeight, 40)), document.fonts.load(fontStr(st.scoreWeight, 40))]); } catch {}
+}
+
+// ---------- templates ----------
+async function listTemplates(selectName) {
+  try {
+    const j = await api('/api/templates');
+    $('#tplSelect').innerHTML = '<option value="">— saved templates —</option>' + j.templates.map((t) => `<option ${t.name === selectName ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+  } catch {}
+}
+$('#tplSave').onclick = async () => {
+  // a template keeps the look and positions; teams and scores change every video
+  const name = (prompt('Template name', $('#tplSelect').value || 'My template') || '').trim();
+  if (!name) return;
+  const withTeams = false;
+  const data = { version: 1, style: state.style, rows: state.rows.map((r) => withTeams ? r : { x: r.x, y: r.y }), withTeams };
+  try { const j = await api('/api/templates/' + encodeURIComponent(name), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); toast(`Saved “${j.name}”`); listTemplates(j.name); }
+  catch (e) { toast('Save failed: ' + e.message); }
+};
+$('#tplLoad').onclick = async () => {
+  const name = $('#tplSelect').value; if (!name) return toast('Pick a template');
+  try {
+    const t = await api('/api/templates/' + encodeURIComponent(name));
+    state.style = { ...DEFAULT_STYLE, ...t.style };
+    // Keep the current teams/scores, only take positions — unless the template has teams too.
+    state.rows = t.rows.map((tr, i) => t.withTeams ? { ...newRow(tr.y), ...tr } : { ...(state.rows[i] || newRow(tr.y)), x: tr.x, y: tr.y });
+    selRow = 0;
+    await loadFonts(); refreshAll(); renderStyle(); toast(`Loaded “${name}”`);
+  } catch (e) { toast('Load failed: ' + e.message); }
+};
+$('#tplDelete').onclick = async () => {
+  const name = $('#tplSelect').value; if (!name || !confirm(`Delete template “${name}”?`)) return;
+  await api('/api/templates/' + encodeURIComponent(name), { method: 'DELETE' }); listTemplates(); toast('Deleted');
+};
+
+// ---------- export ----------
+// Same export settings as Reels Studio (read from its config.json by the server).
+let EXPORT = { width: 2160, height: 3840, fps: 60, bitrate: '48M' };
+api('/api/export-settings').then((s) => { EXPORT = s; fillOutSizes(); }).catch(() => {});
+function fillOutSizes() {
+  const v = state.video, sel = $('#outSize'), prev = sel.value;
+  const opts = [[`${EXPORT.width}x${EXPORT.height}`, `${EXPORT.height >= 3840 ? '4K' : ''} ${EXPORT.width}×${EXPORT.height} · ${EXPORT.fps}fps (Reels Studio)`.trim()]];
+  if (v && `${v.width}x${v.height}` !== `${EXPORT.width}x${EXPORT.height}`) opts.push([`${v.width}x${v.height}`, `Source size (${v.width}×${v.height})`]);
+  if (!opts.some((o) => o[0] === '1080x1920')) opts.push(['1080x1920', '1080×1920']);
+  sel.innerHTML = opts.map(([val, l]) => `<option value="${val}">${l}</option>`).join('');
+  if (opts.some((o) => o[0] === prev)) sel.value = prev;
+}
+const canvasToData = (c) => c.toDataURL('image/png');
+async function buildExport(W, H) {
+  await loadFonts();
+  // Make sure every logo is loaded before drawing.
+  await Promise.all(state.rows.flatMap((r) => [r.home.logo, r.away.logo]).filter(Boolean).map((u) => new Promise((res) => { const im = getImg(u) ? null : imgs.get(u); if (!im) return res(); im.addEventListener('load', res, { once: true }); im.addEventListener('error', res, { once: true }); })));
+  const base = document.createElement('canvas'); base.width = W; base.height = H;
+  drawScene(base.getContext('2d'), W, H, 0, 'none', false);
+  const { s, ox, oy } = fitBox(W, H), st = state.style;
+  const fps = Math.round(EXPORT.fps || 60); // the export's frame rate (same as Reels Studio)
+  const scores = [];
+  state.rows.forEach((r) => {
+    for (const sd of ['h', 'a']) {
+      const val = String(sd === 'h' ? r.hs : r.as).trim(), at = sd === 'h' ? r.hAt : r.aAt;
+      if (!val || at == null) continue;
+      const [cx, cy] = scorePos(r, sd);
+      const m = document.createElement('canvas').getContext('2d'); m.font = fontStr(st.scoreWeight, st.scoreSize);
+      const animated = st.scoreAnim !== 'none';
+      // crop box: big enough for the whole intro movement
+      const reach = animated ? animReach(sd) : { s: 1, dx: 0, dy: 0 };
+      const hw = (m.measureText(val).width / 2 + st.scoreStroke * 2 + st.scoreSize * 0.4) * reach.s + reach.dx * st.scoreSize;
+      const hh = (st.scoreSize * 0.95 + st.scoreStroke * 2) * reach.s + reach.dy * st.scoreSize;
+      const x0 = Math.max(0, Math.floor(ox + (cx - hw) * s)), y0 = Math.max(0, Math.floor(oy + (cy - hh) * s));
+      const x1 = Math.min(W, Math.ceil(ox + (cx + hw) * s)), y1 = Math.min(H, Math.ceil(oy + (cy + hh) * s));
+      if (x1 <= x0 || y1 <= y0) continue;
+      const frame = (p) => {
+        const c = document.createElement('canvas'); c.width = x1 - x0; c.height = y1 - y0;
+        const ctx = c.getContext('2d'); ctx.setTransform(s, 0, 0, s, ox - x0, oy - y0); drawScore(ctx, r, sd, p);
+        return canvasToData(c);
+      };
+      if (!animated) { scores.push({ png: frame(1), x: x0, y: y0, start: at }); continue; }
+      // one image per video frame of the intro; the last one stays on screen
+      const n = Math.ceil(animDur() * fps) + 1, frames = [];
+      for (let k = 0; k < n; k++) frames.push(frame(Math.max(0.001, Math.min(1, k / fps / animDur()))));
+      scores.push({ frames, fps, x: x0, y: y0, start: at });
+    }
+  });
+  return { base: canvasToData(base), scores };
+}
+// send = true: after the export, the server sends the MP4 to the WhatsApp group as a document.
+async function runExport(send) {
+  if (!state.video) return toast('Upload a video first');
+  if (send && WA.status !== 'connected') { toast('Connect WhatsApp first'); return waConnect(); }
+  const typed = scoreList().filter((s) => String(s.val).trim());
+  const noTime = typed.filter((s) => getAt(s.i, s.side) == null);
+  if (noTime.length && !confirm(`${noTime.length} score(s) have no “show at” time and will not appear. Export anyway?`)) return;
+  const [W, H] = $('#outSize').value.split('x').map(Number);
+  const btns = [$('#exportBtn'), $('#exportSendBtn')], note = $('#expNote'), bar = $('#expBar');
+  btns.forEach((b) => b.disabled = true); $('#dlLink').classList.add('hidden'); note.className = 'note'; note.textContent = 'Drawing overlays…';
+  try {
+    const { base, scores } = await buildExport(W, H);
+    note.textContent = 'Sending to FFmpeg…';
+    const name = (state.rows.map((r) => [r.home.name, r.away.name].filter(Boolean).join('-')).filter(Boolean)[0]) || 'score-reel';
+    const { id } = await api('/api/export', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ video: state.video.video, width: W, height: H, base, scores, name, send: !!send }) });
+    bar.classList.remove('hidden');
+    let exported = false;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 700));
+      const j = await api('/api/export/' + id);
+      if (j.status === 'error') throw new Error(j.error);
+      if (j.status !== 'done') { bar.firstElementChild.style.width = j.progress + '%'; note.textContent = `Rendering ${j.progress}% · ${j.encoder || ''}`; continue; }
+      if (!exported) {
+        exported = true;
+        const a = $('#dlLink'); a.href = j.url + '?dl'; a.classList.remove('hidden');
+        lastExported = j.output; refreshVideoCount();
+        note.className = 'note ok'; note.textContent = `Done · ${j.output}`;
+        if (!send) { toast(`Export ready · ${j.output} (also in My videos)`); break; }
+      }
+      // then the WhatsApp part
+      if (j.send === 'waiting' || j.send === 'sending') { note.className = 'note'; note.textContent = `${j.output} ready · sending to “${WA.group}” on WhatsApp…`; continue; }
+      if (j.send === 'sent') { note.className = 'note ok'; note.textContent = `${j.output} sent to “${WA.group}” ✓`; toast(`Sent ${j.output} to WhatsApp ✓`); break; }
+      if (j.send === 'error') { note.className = 'note err'; note.textContent = `${j.output} exported, but not sent: ${j.sendError}`; break; }
+    }
+  } catch (e) { note.className = 'note err'; note.textContent = 'Export failed: ' + e.message; }
+  finally { btns.forEach((b) => b.disabled = false); setTimeout(() => bar.classList.add('hidden'), 1500); }
+}
+$('#exportBtn').onclick = () => runExport(false);
+$('#exportSendBtn').onclick = () => runExport(true);
+
+// ---------- WhatsApp ----------
+let WA = { status: 'disconnected', group: 'SAYED212 videos' }, waTimer, groupFound = null;
+async function waRefresh() {
+  clearTimeout(waTimer);
+  try {
+    const prev = WA.status;
+    WA = await api('/api/whatsapp');
+    if (WA.status === 'connected' && (prev !== 'connected' || groupFound == null)) checkGroup();
+    if (WA.status !== 'connected') groupFound = null;
+  } catch {}
+  renderWA();
+  // fast while starting / waiting for the QR scan, slow otherwise
+  waTimer = setTimeout(waRefresh, ['starting', 'qr'].includes(WA.status) ? 1500 : 8000);
+}
+async function checkGroup() {
+  try { const g = await api('/api/whatsapp/group'); if (g.connected) groupFound = g.found; } catch {}
+  renderWA();
+}
+function renderWA() {
+  const dot = $('#waDot'), txt = $('#waText'), s = WA.status;
+  dot.className = 'dot ' + (s === 'connected' ? (groupFound === false ? 'warn' : 'ok') : s === 'error' ? 'err' : s === 'disconnected' ? '' : 'warn');
+  txt.innerHTML = s === 'connected' ? `Connected${WA.me ? ' · ' + esc(WA.me) : ''}<br>${groupFound == null ? 'Checking group…' : groupFound ? `✓ “${esc(WA.group)}”` : `<span style="color:var(--warn)">No group “${esc(WA.group)}” yet</span>`}`
+    : s === 'starting' ? `Starting${WA.progress ? ' ' + WA.progress + '%' : ''}…`
+    : s === 'qr' ? 'Scan the QR code'
+    : s === 'error' ? `<span style="color:var(--err)">${esc(WA.error || 'Error')}</span>`
+    : 'Not connected';
+  $('#waConnect').classList.toggle('hidden', ['connected', 'starting', 'qr'].includes(s));
+  $('#waMore').classList.toggle('hidden', s !== 'connected');
+  // QR window
+  const show = s === 'qr' && WA.qr;
+  $('#qrModal').classList.toggle('hidden', !show);
+  if (show) $('#qrImg').src = WA.qr;
+  if (s === 'connected' && !$('#qrModal').dataset.done && $('#qrModal').dataset.open) { $('#qrModal').dataset.done = 1; toast('WhatsApp connected ✓'); }
+}
+async function waConnect() { $('#qrModal').dataset.open = 1; delete $('#qrModal').dataset.done; await api('/api/whatsapp/connect', { method: 'POST' }).catch(() => {}); WA.status = 'starting'; renderWA(); waRefresh(); }
+$('#waConnect').onclick = waConnect;
+$('#waCheck').onclick = () => { groupFound = null; renderWA(); checkGroup(); };
+$('#waLogout').onclick = async () => {
+  if (!confirm('Log out WhatsApp from this app? You will need to scan the QR code again to send videos.')) return;
+  await api('/api/whatsapp/logout', { method: 'POST' }).catch(() => {}); groupFound = null; waRefresh();
+};
+$('#qrClose').onclick = async () => { $('#qrModal').classList.add('hidden'); delete $('#qrModal').dataset.open; await api('/api/whatsapp/disconnect', { method: 'POST' }).catch(() => {}); waRefresh(); };
+waRefresh();
+
+// ---------- My videos ----------
+let lastExported = '';
+const fmtSize = (b) => b > 1e9 ? (b / 1e9).toFixed(2) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
+const fmtDate = (ms) => new Date(ms).toLocaleString(undefined, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+async function refreshVideoCount() {
+  try { const j = await api('/api/exports'); $('#myVideosCount').textContent = j.videos.length; return j.videos; } catch { return []; }
+}
+async function openVideos() {
+  $('#videosModal').classList.remove('hidden');
+  video.pause();
+  const grid = $('#videosGrid'); grid.innerHTML = '<div class="note">Loading…</div>';
+  const list = await refreshVideoCount();
+  $('#videosTotal').textContent = list.length + (list.length === 1 ? ' video' : ' videos');
+  grid.innerHTML = list.length ? '' : '<div class="note" style="grid-column:1/-1">No videos yet. Press “Export MP4” and they show up here.</div>';
+  for (const v of list) {
+    const el = document.createElement('div'); el.className = 'vid' + (v.name === lastExported ? ' new' : '');
+    // #t=0.5 shows a frame as the thumbnail; only metadata loads until you press play
+    el.innerHTML = `<video src="${v.url}#t=0.5" preload="metadata" controls playsinline></video>
+      <div class="info"><b>${esc(v.name.replace(/\.mp4$/i, ''))}</b>${v.name === lastExported ? ' <span class="pill" style="color:var(--accent)">new</span>' : ''}
+        <div class="note">${fmtDate(v.mtime)} · ${fmtSize(v.size)}</div></div>
+      <div class="acts">
+        <a class="btn" href="${v.url}?dl" title="Download">⬇ Save</a>
+        <button class="btn" data-act="reveal" title="Show in its folder">📁</button>
+        <button class="btn" data-act="wa" title="Send to the WhatsApp group “SAYED212 videos” as a document">📤 WhatsApp</button>
+        <button class="btn danger" data-act="del" title="Delete this video">🗑</button>
+      </div>`;
+    // only one video plays at a time
+    el.querySelector('video').addEventListener('play', (e) => grid.querySelectorAll('video').forEach((o) => { if (o !== e.target) o.pause(); }));
+    el.querySelector('[data-act="wa"]').onclick = async (ev) => {
+      const b = ev.currentTarget;
+      if (WA.status !== 'connected') { toast('Connect WhatsApp first'); closeVideos(); return waConnect(); }
+      b.disabled = true; b.textContent = 'Sending…';
+      try {
+        const { id } = await api(`/api/exports/${encodeURIComponent(v.name)}/send`, { method: 'POST' });
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 1500));
+          const s = await api('/api/send/' + id);
+          if (s.send === 'sent') { b.textContent = '✓ Sent'; toast(`Sent ${v.name} to WhatsApp ✓`); break; }
+          if (s.send === 'error') { b.textContent = '📤 Retry'; b.disabled = false; toast('Not sent: ' + s.sendError); break; }
+        }
+      } catch (err) { b.textContent = '📤 Retry'; b.disabled = false; toast('Not sent: ' + err.message); }
+    };
+    el.querySelector('[data-act="reveal"]').onclick =() => api(`/api/exports/${encodeURIComponent(v.name)}/reveal`, { method: 'POST' }).catch((err) => toast(err.message));
+    el.querySelector('[data-act="del"]').onclick = async () => {
+      if (!confirm(`Delete ${v.name}? This can't be undone.`)) return;
+      try { await api('/api/exports/' + encodeURIComponent(v.name), { method: 'DELETE' }); el.remove(); const n = await refreshVideoCount(); $('#videosTotal').textContent = n.length + (n.length === 1 ? ' video' : ' videos'); toast('Deleted ' + v.name); }
+      catch (err) { toast('Delete failed: ' + err.message); }
+    };
+    grid.appendChild(el);
+  }
+}
+function closeVideos() { $('#videosModal').classList.add('hidden'); $('#videosGrid').querySelectorAll('video').forEach((v) => v.pause()); }
+$('#myVideosBtn').onclick = openVideos;
+$('#videosRefresh').onclick = openVideos;
+$('#videosClose').onclick = closeVideos;
+$('#videosModal').addEventListener('mousedown', (e) => { if (e.target.id === 'videosModal') closeVideos(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#videosModal').classList.contains('hidden')) closeVideos(); });
+refreshVideoCount();
+
+// ---------- boot ----------
+function refreshAll() { persist(); renderMatches(); buildTimeline(); redraw(); }
+renderStyle(); renderMatches(); fillOutSizes(); listTemplates(); loadUploads(); loadCatalog();
+if (state.video) setVideo(state.video); else updateAR();
+buildTimeline();
+loadFonts().then(redraw);
+</script>
+</body>
+</html>
