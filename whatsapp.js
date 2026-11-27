@@ -4,7 +4,7 @@
 // lock or close each other's WhatsApp.
 import fs from 'node:fs';
 import path from 'node:path';
-import { execSync } from 'node:child_process';
+import { execSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import pkg from 'whatsapp-web.js';
 import QR from 'qrcode';
@@ -22,8 +22,14 @@ function chromePath() {
     const p = JSON.parse(fs.readFileSync(path.join(ROOT, '..', 'config.json'), 'utf8')).whatsapp?.chromePath;
     if (p && fs.existsSync(p)) return p;
   } catch {}
-  const std = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-  return fs.existsSync(std) ? std : undefined;
+  const home = process.env.HOME || process.env.USERPROFILE || '';
+  const candidates = {
+    win32: ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+      path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe')],
+    darwin: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', path.join(home, 'Applications/Google Chrome.app/Contents/MacOS/Google Chrome')],
+    linux: ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'],
+  }[process.platform] || [];
+  return candidates.find((p) => p && fs.existsSync(p));
 }
 
 // Loading the live WhatsApp Web page with a fresh profile times out ("Waiting failed: 30000ms"),
@@ -70,7 +76,11 @@ export const hasSession = () => fs.existsSync(AUTH_DIR) && fs.existsSync(LINKED_
 // A WhatsApp Chrome left over from a server closed hard keeps the login folder locked.
 // Only sayed212's own one is closed (its command line has "wa-session"), never Reels Studio's.
 function closeLeftoverChrome() {
-  if (process.platform !== 'win32') return;
+  if (process.platform !== 'win32') {
+    // Mac / Linux: Chrome processes whose command line has our login folder path
+    try { execFileSync('pkill', ['-f', AUTH_DIR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')], { timeout: 10e3 }); } catch {}
+    return;
+  }
   try {
     execSync(
       'powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \\"Name=\'chrome.exe\'\\" | Where-Object { $_.CommandLine -like \'*sayed212*wa-session*\' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"',

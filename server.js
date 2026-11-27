@@ -272,18 +272,29 @@ async function startExport(body) {
     '-movflags', '+faststart'];
   // ~48 Mbps average, peaks up to maxrate (60 Mbps), as in Reels Studio.
   const maxrate = exp.maxrate || exp.bitrate;
-  const nvenc = ['-c:v', 'h264_nvenc', '-preset', 'p6', '-rc', 'vbr', '-b:v', exp.bitrate, '-maxrate', maxrate, '-bufsize', maxrate, '-profile:v', 'high', '-level', '5.2'];
-  const x264 = ['-c:v', 'libx264', '-preset', 'medium', '-b:v', exp.bitrate, '-maxrate', maxrate, '-bufsize', maxrate, '-profile:v', 'high', '-level', '5.2'];
+  const ENC = {
+    h264_nvenc: ['-c:v', 'h264_nvenc', '-preset', 'p6', '-rc', 'vbr', '-b:v', exp.bitrate, '-maxrate', maxrate, '-bufsize', maxrate, '-profile:v', 'high', '-level', '5.2'],
+    // Mac: Apple's hardware encoder (no NVIDIA card on a Mac)
+    h264_videotoolbox: ['-c:v', 'h264_videotoolbox', '-b:v', exp.bitrate, '-maxrate', maxrate, '-bufsize', maxrate, '-profile:v', 'high', '-allow_sw', '1'],
+    libx264: ['-c:v', 'libx264', '-preset', 'medium', '-b:v', exp.bitrate, '-maxrate', maxrate, '-bufsize', maxrate, '-profile:v', 'high', '-level', '5.2'],
+  };
+  // Hardware encoder first (NVENC on Windows/Linux, VideoToolbox on Mac), then the software one.
+  const hw = process.platform === 'darwin' ? 'h264_videotoolbox' : 'h264_nvenc';
+  const order = exp.encoder === 'libx264' ? ['libx264'] : [hw, 'libx264'];
   const onLine = (l) => {
     const m = /time=(\d+):(\d+):([\d.]+)/.exec(l);
     if (m && D) job.progress = Math.min(99, Math.round(((+m[1]) * 3600 + (+m[2]) * 60 + (+m[3])) / D * 100));
   };
   (async () => {
     try {
-      try {
-        if (exp.encoder === 'libx264') throw new Error('libx264 chosen in settings');
-        job.encoder = 'h264_nvenc'; await run('ffmpeg', [...common, ...nvenc, out], onLine);
-      } catch (e) { job.log.push('NVENC failed, using libx264: ' + e.message); job.encoder = 'libx264'; job.progress = 0; await run('ffmpeg', [...common, ...x264, out], onLine); }
+      for (let i = 0; i < order.length; i++) {
+        job.encoder = order[i]; job.progress = 0;
+        try { await run('ffmpeg', [...common, ...ENC[order[i]], out], onLine); break; }
+        catch (e) {
+          if (i === order.length - 1) throw e;
+          job.log.push(`${order[i]} failed, trying ${order[i + 1]}: ${e.message}`);
+        }
+      }
       job.status = 'done'; job.progress = 100;
       if (job.send) sendJob(job, out);
     } catch (e) { job.status = 'error'; job.error = e.message; }
@@ -450,10 +461,13 @@ const server = http.createServer(async (req, res) => {
     }
     const rm = /^\/api\/exports\/([^/]+)\/reveal$/.exec(p);
     if (rm && req.method === 'POST') {
-      // Opens Windows Explorer with the file selected.
+      // Shows the file in Explorer / Finder.
       const f = inside(DIRS.output, rm[1]);
       if (!f || !fs.existsSync(f)) return send(res, 404, { error: 'Not found' });
-      spawn('explorer.exe', [`/select,${f}`], { detached: true, windowsHide: false }).unref();
+      // Windows: Explorer with the file selected · Mac: Finder with the file selected · Linux: the folder
+      const [cmd, args] = process.platform === 'win32' ? ['explorer.exe', [`/select,${f}`]]
+        : process.platform === 'darwin' ? ['open', ['-R', f]] : ['xdg-open', [path.dirname(f)]];
+      spawn(cmd, args, { detached: true, windowsHide: false, stdio: 'ignore' }).on('error', () => {}).unref();
       return send(res, 200, { ok: true });
     }
 
