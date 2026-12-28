@@ -979,15 +979,20 @@ async function waRefresh() {
   try {
     const prev = WA.status;
     WA = await api('/api/whatsapp');
-    if (WA.status === 'connected' && (prev !== 'connected' || groupFound == null)) checkGroup();
+    // keep looking until it's found (a group made a moment ago shows up by itself)
+    if (WA.status === 'connected' && (prev !== 'connected' || !groupFound)) checkGroup();
     if (WA.status !== 'connected') groupFound = null;
   } catch {}
   renderWA();
   // fast while starting / waiting for the QR scan, slow otherwise
   waTimer = setTimeout(waRefresh, ['starting', 'qr'].includes(WA.status) ? 1500 : 8000);
 }
+let checkingGroup = false;
 async function checkGroup() {
-  try { const g = await api('/api/whatsapp/group'); if (g.connected) groupFound = g.found; } catch {}
+  if (checkingGroup) return;
+  checkingGroup = true;
+  try { const g = await api('/api/whatsapp/group'); if (g.connected) groupFound = g.found; } catch (e) { toast('Group check failed: ' + e.message); }
+  checkingGroup = false;
   renderWA();
 }
 function renderWA() {

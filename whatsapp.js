@@ -242,24 +242,31 @@ const shutdown = async () => {
 };
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(sig, shutdown);
 
-// [{ id, name }] for every group (falls back to WhatsApp Web's own list when getChats breaks).
+// [{ id, name }] for every group, read from the chat list WhatsApp Web already has in memory.
+// The library's getChats() is only the fallback: it asks the server for every group's member
+// list, which takes minutes on an account with many groups.
 async function groupChats(c) {
   try {
-    return (await c.getChats()).filter((ch) => ch.isGroup).map((g) => ({ id: g.id._serialized, name: g.name || '' }));
-  } catch {
-    return c.pupPage.evaluate(() => {
-      const chats = window.Store?.Chat || window.require('WAWebCollections').Chat;
+    return await c.pupPage.evaluate(() => {
       const idOf = (id) => id._serialized || id.$1 || `${id.user}@${id.server}`;
-      return chats.getModelsArray().filter((ch) => ch.id?.server === 'g.us')
+      return window.require('WAWebCollections').Chat.getModelsArray().filter((ch) => ch.id?.server === 'g.us')
         .map((ch) => ({ id: idOf(ch.id), name: ch.formattedTitle || ch.name || ch.groupMetadata?.subject || '' }));
     });
+  } catch (e) {
+    if (browserGone(e)) throw e;
+    log(`reading the chat list failed (${e.message}), using the slower way…`);
+    return (await c.getChats()).filter((ch) => ch.isGroup).map((g) => ({ id: g.id._serialized, name: g.name || '' }));
   }
 }
-const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
-export async function findGroup() {
-  const c = await startWhatsApp();
-  const groups = await groupChats(c);
-  return { group: groups.find((g) => norm(g.name) === norm(GROUP_NAME)) || null, count: groups.length };
+const norm = (s) => String(s || '').normalize('NFKC').replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+let finding = null; // one search at a time, shared by everyone who asks
+export function findGroup() {
+  finding ??= (async () => {
+    const c = await startWhatsApp();
+    const groups = await groupChats(c);
+    return { group: groups.find((g) => norm(g.name) === norm(GROUP_NAME)) || null, count: groups.length };
+  })().finally(() => { finding = null; });
+  return finding;
 }
 
 const browserGone = (e) => /Target closed|Session closed|detached Frame|Execution context was destroyed|Protocol error/i.test(String(e?.message || e));
