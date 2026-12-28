@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import pkg from 'whatsapp-web.js';
 import QR from 'qrcode';
 
-const { Client, LocalAuth, MessageMedia } = pkg;
+const { Client, LocalAuth } = pkg;
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 export const AUTH_DIR = path.join(ROOT, 'data', 'wa-session');
 export const GROUP_NAME = 'SAYED212 videos';
@@ -120,6 +120,7 @@ export function startWhatsApp({ attempt = 1, tryIndex = 0 } = {}) {
     ...cache,
     puppeteer: {
       headless: true,
+      protocolTimeout: 600e3, // one step may take up to 10 minutes on a slow computer (default: 3)
       executablePath: chrome,
       args: ['--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-dev-shm-usage', '--disable-extensions', '--mute-audio'],
     },
@@ -270,45 +271,60 @@ export function findGroup() {
 }
 
 const browserGone = (e) => /Target closed|Session closed|detached Frame|Execution context was destroyed|Protocol error/i.test(String(e?.message || e));
+const GROUP_WAIT_MS = 60e3;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PIECE = 6 * 1024 * 1024; // multiple of 3, so the base64 pieces join cleanly
 
 // Big 4K files crash the hidden page if handed over in one message, so they go in pieces
-// (same as Reels Studio), then WhatsApp Web's own send function sends them.
-async function sendBigFile(c, chatId, file, filename, caption) {
+// (same as Reels Studio), then WhatsApp Web's own send function sends them. The upload runs in
+// the page on its own and is checked every few seconds, so a slow connection can't time it out.
+const SEND_LIMIT_MS = 1800e3;
+async function sendFile(c, chatId, file, filename, caption) {
   const id = `sy${Date.now()}`;
   const buf = fs.readFileSync(file);
   await c.pupPage.evaluate((id) => { (window.__syUploads ??= {})[id] = []; }, id);
   for (let o = 0; o < buf.length; o += PIECE) {
     await c.pupPage.evaluate((id, part) => { window.__syUploads[id].push(part); }, id, buf.subarray(o, o + PIECE).toString('base64'));
   }
-  const ok = await c.pupPage.evaluate(async (id, chatId, filename, caption) => {
-    const data = window.__syUploads[id].join('');
-    delete window.__syUploads[id];
-    const chat = await window.WWebJS.getChat(chatId, { getAsModel: false });
-    if (!chat) return false;
-    const msg = await window.WWebJS.sendMessage(chat, '', {
-      media: { mimetype: 'video/mp4', data, filename },
-      caption, isCaptionByUser: !!caption, sendMediaAsDocument: true,
-      linkPreview: true, parseVCards: true, mentionedJidList: [], ignoreQuoteErrors: true, waitUntilMsgSent: false,
-    });
-    return !!msg;
+  await c.pupPage.evaluate((id, chatId, filename, caption) => {
+    const job = (window.__sySends ??= {})[id] = { status: 'sending', error: null };
+    (async () => {
+      const data = window.__syUploads[id].join('');
+      delete window.__syUploads[id];
+      const chat = await window.WWebJS.getChat(chatId, { getAsModel: false });
+      if (!chat) throw new Error('WhatsApp could not open the group');
+      const msg = await window.WWebJS.sendMessage(chat, '', {
+        media: { mimetype: 'video/mp4', data, filename },
+        caption, isCaptionByUser: !!caption, sendMediaAsDocument: true,
+        linkPreview: true, parseVCards: true, mentionedJidList: [], ignoreQuoteErrors: true, waitUntilMsgSent: false,
+      });
+      if (!msg) throw new Error('WhatsApp did not accept the video');
+    })().then(() => { job.status = 'sent'; }, (e) => { job.status = 'error'; job.error = String(e?.message || e); });
   }, id, chatId, filename, caption || '');
-  if (!ok) throw new Error('WhatsApp could not open the group');
+  const t0 = Date.now();
+  let nextLog = 60e3;
+  for (;;) {
+    await sleep(3000);
+    const job = await c.pupPage.evaluate((id) => window.__sySends?.[id] || null, id);
+    const gone = Date.now() - t0;
+    if (!job) throw new Error('WhatsApp Web reloaded during the upload. Check the group, then send again if the video is not there');
+    if (job.status === 'sent') return;
+    if (job.status === 'error') throw new Error(job.error);
+    if (gone > SEND_LIMIT_MS) throw new Error('The upload took longer than 30 minutes. Check the internet connection, or export at 1080×1920');
+    if (gone > nextLog) { log(`still uploading… (${Math.round(gone / 60e3)} min)`); nextLog += 60e3; }
+  }
 }
 
 async function sendOnce(file, caption) {
   const c = await startWhatsApp();
-  const { group } = await findGroup();
+  let { group } = await findGroup();
+  // Just connected: the chat list can still be loading, so look for up to a minute.
+  for (const t0 = Date.now(); !group && Date.now() - t0 < GROUP_WAIT_MS;) { await sleep(3000); ({ group } = await findGroup()); }
   if (!group) throw Object.assign(new Error(`No WhatsApp group named "${GROUP_NAME}". Create it in WhatsApp (just you is fine), then send again.`), { noGroup: true });
   const name = path.basename(file);
   const size = fs.statSync(file).size;
   log(`sending ${name} (${(size / 1e6).toFixed(0)} MB) to "${group.name}" as a document…`);
-  if (size > 20e6) await sendBigFile(c, group.id, file, name, caption);
-  else {
-    const media = MessageMedia.fromFilePath(file);
-    media.filename = name;
-    await c.sendMessage(group.id, media, { caption, sendMediaAsDocument: true });
-  }
+  await sendFile(c, group.id, file, name, caption);
 }
 
 // Sends one exported video to "SAYED212 videos" as a document (restarts WhatsApp once if its page went stale).

@@ -962,7 +962,7 @@ async function runExport(send) {
         if (!send) { toast(`Export ready · ${j.output} (also in My videos)`); break; }
       }
       // then the WhatsApp part
-      if (j.send === 'waiting' || j.send === 'sending') { note.className = 'note'; note.textContent = `${j.output} ready · sending to “${WA.group}” on WhatsApp…`; continue; }
+      if (j.send === 'waiting' || j.send === 'sending') { note.className = 'note'; note.textContent = `${j.output} ready · sending to “${WA.group}” on WhatsApp… Big videos take several minutes, keep this open.`; continue; }
       if (j.send === 'sent') { note.className = 'note ok'; note.textContent = `${j.output} sent to “${WA.group}” ✓`; toast(`Sent ${j.output} to WhatsApp ✓`); break; }
       if (j.send === 'error') { note.className = 'note err'; note.textContent = `${j.output} exported, but not sent: ${j.sendError}`; break; }
     }
