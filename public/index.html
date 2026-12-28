@@ -994,7 +994,7 @@ function renderWA() {
   const dot = $('#waDot'), txt = $('#waText'), s = WA.status;
   dot.className = 'dot ' + (s === 'connected' ? (groupFound === false ? 'warn' : 'ok') : s === 'error' ? 'err' : s === 'disconnected' ? '' : 'warn');
   txt.innerHTML = s === 'connected' ? `Connected${WA.me ? ' · ' + esc(WA.me) : ''}<br>${groupFound == null ? 'Checking group…' : groupFound ? `✓ “${esc(WA.group)}”` : `<span style="color:var(--warn)">No group “${esc(WA.group)}” yet</span>`}`
-    : s === 'starting' ? `Starting${WA.progress ? ' ' + WA.progress + '%' : ''}…`
+    : s === 'starting' ? `${WA.loggedIn ? 'Logged in ✓ Loading chats' : 'Starting'}${WA.progress ? ' ' + WA.progress + '%' : ''}…${WA.loggedIn ? '<br>Can take a few minutes the first time' : ''}`
     : s === 'qr' ? 'Scan the QR code'
     : s === 'error' ? `<span style="color:var(--err)">${esc(WA.error || 'Error')}</span>`
     : 'Not connected';

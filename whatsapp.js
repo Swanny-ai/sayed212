@@ -13,6 +13,7 @@ const { Client, LocalAuth, MessageMedia } = pkg;
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 export const AUTH_DIR = path.join(ROOT, 'data', 'wa-session');
 export const GROUP_NAME = 'SAYED212 videos';
+const LOAD_LIMIT_MS = 600e3; // after the QR scan: loading the chats (slow on older computers)
 const START_LIMIT_MS = 180e3; // whole start (a first load can be slow)
 const log = (m) => console.log(`  [WhatsApp] ${m}`);
 
@@ -95,8 +96,14 @@ export function startWhatsApp({ attempt = 1, tryIndex = 0 } = {}) {
   // Not linked yet: start from a clean login folder. One left by a start that never got
   // linked makes Chrome hang for minutes (it holds no login, so nothing is lost).
   if (!client && !fs.existsSync(LINKED_FILE)) { try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch {} }
+  const chrome = chromePath();
+  if (!chrome) {
+    const e = new Error('Google Chrome was not found. Install it from google.com/chrome (on a Mac, in Applications), then connect again.');
+    setState({ status: 'error', progress: null, qr: null, loggedIn: false, error: e.message });
+    return Promise.reject(e);
+  }
   const t0 = Date.now();
-  setState({ status: 'starting', progress: null, qr: null, error: null });
+  setState({ status: 'starting', progress: null, qr: null, error: null, loggedIn: false });
   const tries = versionsToTry();
   const version = tries[tryIndex] ? useVersion(tries[tryIndex]) : null;
   // No saved copy at all (a new PC): load a known-good version from the public WhatsApp Web
@@ -113,13 +120,14 @@ export function startWhatsApp({ attempt = 1, tryIndex = 0 } = {}) {
     ...cache,
     puppeteer: {
       headless: true,
-      executablePath: chromePath(),
+      executablePath: chrome,
       args: ['--no-first-run', '--no-default-browser-check', '--disable-gpu', '--disable-dev-shm-usage', '--disable-extensions', '--mute-audio'],
     },
   });
   const self = client;
   let isReady = false;
   let qrShown = false;
+  let authed = false; // the phone accepted the login: from here on it must never be thrown away
   client.on('qr', async (qr) => {
     remember();
     // Loading is done: from now on the limit is the time to scan (3 minutes), not the start limit.
@@ -127,9 +135,20 @@ export function startWhatsApp({ attempt = 1, tryIndex = 0 } = {}) {
     setState({ status: 'qr', qr: await QR.toDataURL(qr, { margin: 1, width: 280 }) });
   });
   client.on('loading_screen', (p) => { if (!isReady) setState({ status: 'starting', progress: Number(p) || 0, qr: null }); });
-  client.on('authenticated', () => { if (!isReady) setState({ status: 'starting', qr: null }); });
+  client.on('authenticated', () => {
+    if (isReady) return;
+    if (!authed) {
+      authed = true;
+      log('logged in, loading chats (this can take a few minutes the first time)…');
+      if (!fs.existsSync(LINKED_FILE)) fs.writeFileSync(LINKED_FILE, JSON.stringify({ at: new Date().toISOString(), ready: false }));
+      clearTimeout(timer);
+      timer = setTimeout(() => stuckReject(Object.assign(new Error('WhatsApp logged in, but loading the chats took too long'), { stuck: true })), LOAD_LIMIT_MS);
+    }
+    setState({ status: 'starting', qr: null, loggedIn: true });
+  });
   client.on('disconnected', (reason) => {
     log(`disconnected: ${reason}`);
+    if (reason === 'LOGOUT') fs.rmSync(LINKED_FILE, { force: true }); // unlinked from the phone
     client = null; ready = null;
     setState({ status: 'disconnected', qr: null, me: null });
   });
@@ -144,7 +163,7 @@ export function startWhatsApp({ attempt = 1, tryIndex = 0 } = {}) {
       clearTimeout(timer);
       isReady = true;
       remember();
-      fs.writeFileSync(LINKED_FILE, JSON.stringify({ at: new Date().toISOString() }));
+      fs.writeFileSync(LINKED_FILE, JSON.stringify({ at: new Date().toISOString(), ready: true }));
       const me = self.info?.pushname || self.info?.wid?.user || null;
       log(`connected${me ? ` as ${me}` : ''} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
       setState({ status: 'connected', progress: null, qr: null, me });
@@ -165,10 +184,17 @@ export function startWhatsApp({ attempt = 1, tryIndex = 0 } = {}) {
     clearTimeout(timer);
     if (client === self) { client = null; ready = null; }
     await self.destroy().catch(() => {});
+    log(`start failed: ${e.message}`);
+    // Logged in but the chats didn't finish loading: start again with the same login (no new QR code).
+    if (authed) {
+      if (attempt < 2) return startWhatsApp({ attempt: attempt + 1, tryIndex });
+      setState({ status: 'error', progress: null, qr: null, loggedIn: false, error: e.message + '. Click Connect to try again.' });
+      throw e;
+    }
     // Never linked yet and it didn't start: the login folder may be broken by an interrupted
     // start (that makes Chrome hang). It holds no login yet, so clear it and try once more.
     if (!fs.existsSync(LINKED_FILE) && state.status !== 'qr' && !wiped) {
-      log('start failed before linking, clearing the login folder and trying again…');
+      log('not linked yet, trying again with a clean login folder…');
       wiped = true;
       closeLeftoverChrome();
       await new Promise((r) => setTimeout(r, 1500));
@@ -182,6 +208,8 @@ export function startWhatsApp({ attempt = 1, tryIndex = 0 } = {}) {
     }
     // Waiting for a QR scan isn't "stuck": only retry when it never got that far.
     if (e.stuck && state.status !== 'qr' && attempt < 2) return startWhatsApp({ attempt: attempt + 1, tryIndex });
+    // A login that never got as far as loading once is forgotten, so the next Connect shows a new QR code.
+    try { if (JSON.parse(fs.readFileSync(LINKED_FILE, 'utf8')).ready === false) fs.rmSync(LINKED_FILE, { force: true }); } catch {}
     setState({ status: e.stuck && state.status === 'qr' ? 'disconnected' : 'error', progress: null, error: e.stuck && state.status === 'qr' ? null : e.message, qr: null });
     throw e;
   });
