@@ -279,7 +279,39 @@ const PIECE = 6 * 1024 * 1024; // multiple of 3, so the base64 pieces join clean
 // (same as Reels Studio), then WhatsApp Web's own send function sends them. The upload runs in
 // the page on its own and is checked every few seconds, so a slow connection can't time it out.
 const SEND_LIMIT_MS = 1800e3;
-async function sendFile(c, chatId, file, filename, caption) {
+
+// The progress line in the Terminal, redrawn in place:
+//   [WhatsApp] [############------------]  50%  45 / 89 MB  0.8 MB/s  1 min left
+function progressLine(total) {
+  const tty = process.stdout.isTTY, samples = [];
+  let lastPct = -1, open = false;
+  return {
+    update(loaded) {
+      const now = Date.now();
+      samples.push([now, loaded]);
+      while (samples.length > 2 && now - samples[0][0] > 15e3) samples.shift(); // speed over the last 15s
+      const [t0, l0] = samples[0], speed = now > t0 ? Math.max(0, (loaded - l0) / ((now - t0) / 1000)) : 0;
+      const pct = Math.min(99, Math.floor((loaded / total) * 100)); // 100% only once WhatsApp has accepted it
+      let text;
+      if (!loaded) text = 'preparing the video…';
+      else {
+        const done = Math.round((pct / 100) * 24), left = speed > 0 ? (total - loaded) / speed : 0;
+        text = `[${'#'.repeat(done)}${'-'.repeat(24 - done)}] ${String(pct).padStart(3)}%  ${Math.round(Math.min(loaded, total) / 1e6)} / ${Math.round(total / 1e6)} MB`
+          + (pct >= 99 ? '  finishing…' : speed > 0 ? `  ${(speed / 1e6).toFixed(1)} MB/s  ${left < 60 ? Math.ceil(left) + ' sec' : Math.ceil(left / 60) + ' min'} left` : '');
+      }
+      if (tty) { process.stdout.write(`\r\x1b[2K  [WhatsApp] ${text}`); open = true; }
+      else if (pct >= lastPct + 10) { log(text); lastPct = pct; } // not a real Terminal: a line every 10%
+      return loaded ? pct : 0;
+    },
+    end(ok) {
+      if (ok) { const t = `[${'#'.repeat(24)}] 100%  ${Math.round(total / 1e6)} MB`; if (tty) process.stdout.write(`\r\x1b[2K  [WhatsApp] ${t}`); else log(t); }
+      if (open) process.stdout.write('\n');
+      open = false;
+    },
+  };
+}
+
+async function sendFile(c, chatId, file, filename, caption, onProgress) {
   const id = `sy${Date.now()}`;
   const buf = fs.readFileSync(file);
   await c.pupPage.evaluate((id) => { (window.__syUploads ??= {})[id] = []; }, id);
@@ -287,7 +319,12 @@ async function sendFile(c, chatId, file, filename, caption) {
     await c.pupPage.evaluate((id, part) => { window.__syUploads[id].push(part); }, id, buf.subarray(o, o + PIECE).toString('base64'));
   }
   await c.pupPage.evaluate((id, chatId, filename, caption) => {
-    const job = (window.__sySends ??= {})[id] = { status: 'sending', error: null };
+    const job = (window.__sySends ??= {})[id] = { status: 'sending', error: null, media: null };
+    // WhatsApp counts the uploaded bytes on its media object (loadedSize): keep hold of ours to read it.
+    try {
+      const mms = window.require('WAWebMediaMmsV4Upload'), original = mms.uploadMedia;
+      mms.uploadMedia = function (arg, ...rest) { mms.uploadMedia = original; job.media = arg?.mediaObject || null; return original.call(this, arg, ...rest); };
+    } catch {} // only the percentage would be missing
     (async () => {
       const data = window.__syUploads[id].join('');
       delete window.__syUploads[id];
@@ -302,20 +339,26 @@ async function sendFile(c, chatId, file, filename, caption) {
     })().then(() => { job.status = 'sent'; }, (e) => { job.status = 'error'; job.error = String(e?.message || e); });
   }, id, chatId, filename, caption || '');
   const t0 = Date.now();
-  let nextLog = 60e3;
-  for (;;) {
-    await sleep(3000);
-    const job = await c.pupPage.evaluate((id) => window.__sySends?.[id] || null, id);
-    const gone = Date.now() - t0;
-    if (!job) throw new Error('WhatsApp Web reloaded during the upload. Check the group, then send again if the video is not there');
-    if (job.status === 'sent') return;
-    if (job.status === 'error') throw new Error(job.error);
-    if (gone > SEND_LIMIT_MS) throw new Error('The upload took longer than 30 minutes. Check the internet connection, or export at 1080×1920');
-    if (gone > nextLog) { log(`still uploading… (${Math.round(gone / 60e3)} min)`); nextLog += 60e3; }
-  }
+  const line = progressLine(buf.length);
+  try {
+    line.update(0);
+    for (;;) {
+      await sleep(1000);
+      const job = await c.pupPage.evaluate((id) => {
+        const j = window.__sySends?.[id];
+        return j ? { status: j.status, error: j.error, loaded: Number(j.media?.loadedSize) || 0 } : null;
+      }, id);
+      const gone = Date.now() - t0;
+      if (!job) throw new Error('WhatsApp Web reloaded during the upload. Check the group, then send again if the video is not there');
+      if (job.status === 'sent') { line.end(true); onProgress?.(100); return; }
+      if (job.status === 'error') throw new Error(job.error);
+      if (gone > SEND_LIMIT_MS) throw new Error('The upload took longer than 30 minutes. Check the internet connection, or export at 1080×1920');
+      onProgress?.(line.update(job.loaded));
+    }
+  } finally { line.end(false); }
 }
 
-async function sendOnce(file, caption) {
+async function sendOnce(file, caption, onProgress) {
   const c = await startWhatsApp();
   let { group } = await findGroup();
   // Just connected: the chat list can still be loading, so look for up to a minute.
@@ -324,17 +367,17 @@ async function sendOnce(file, caption) {
   const name = path.basename(file);
   const size = fs.statSync(file).size;
   log(`sending ${name} (${(size / 1e6).toFixed(0)} MB) to "${group.name}" as a document…`);
-  await sendFile(c, group.id, file, name, caption);
+  await sendFile(c, group.id, file, name, caption, onProgress);
 }
 
 // Sends one exported video to "SAYED212 videos" as a document (restarts WhatsApp once if its page went stale).
-export async function sendVideo(file, caption = '') {
-  try { await sendOnce(file, caption); }
+export async function sendVideo(file, caption = '', onProgress = null) {
+  try { await sendOnce(file, caption, onProgress); }
   catch (e) {
     if (!browserGone(e)) throw e;
     log('page was stale, restarting…');
     await stopWhatsApp();
-    await sendOnce(file, caption);
+    await sendOnce(file, caption, onProgress);
   }
   // Give WhatsApp Web time to finish pushing the upload before anything closes it.
   await new Promise((r) => setTimeout(r, 8000));

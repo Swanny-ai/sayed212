@@ -176,8 +176,8 @@ const sends = new Map(); // id → { status, error, file }
 function sendJob(job, file) {
   job.send = 'waiting';
   sendChain = sendChain.then(async () => {
-    job.send = 'sending';
-    try { await sendVideo(file); job.send = 'sent'; }
+    job.send = 'sending'; job.sendProgress = 0;
+    try { await sendVideo(file, '', (pct) => { job.sendProgress = pct; }); job.send = 'sent'; }
     catch (e) { job.send = 'error'; job.sendError = e.message; console.log('  [WhatsApp] send failed:', e.message); }
   });
   return job;

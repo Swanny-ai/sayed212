@@ -962,7 +962,7 @@ async function runExport(send) {
         if (!send) { toast(`Export ready · ${j.output} (also in My videos)`); break; }
       }
       // then the WhatsApp part
-      if (j.send === 'waiting' || j.send === 'sending') { note.className = 'note'; note.textContent = `${j.output} ready · sending to “${WA.group}” on WhatsApp… Big videos take several minutes, keep this open.`; continue; }
+      if (j.send === 'waiting' || j.send === 'sending') { note.className = 'note'; bar.firstElementChild.style.width = (j.sendProgress || 0) + '%'; note.textContent = `${j.output} ready · sending to “${WA.group}” on WhatsApp… ${j.sendProgress ? j.sendProgress + '%' : 'preparing'}. Keep this open.`; continue; }
       if (j.send === 'sent') { note.className = 'note ok'; note.textContent = `${j.output} sent to “${WA.group}” ✓`; toast(`Sent ${j.output} to WhatsApp ✓`); break; }
       if (j.send === 'error') { note.className = 'note err'; note.textContent = `${j.output} exported, but not sent: ${j.sendError}`; break; }
     }
@@ -1058,6 +1058,7 @@ async function openVideos() {
         for (;;) {
           await new Promise((r) => setTimeout(r, 1500));
           const s = await api('/api/send/' + id);
+          if (s.sendProgress) b.textContent = `Sending ${s.sendProgress}%`;
           if (s.send === 'sent') { b.textContent = '✓ Sent'; toast(`Sent ${v.name} to WhatsApp ✓`); break; }
           if (s.send === 'error') { b.textContent = '📤 Retry'; b.disabled = false; toast('Not sent: ' + s.sendError); break; }
         }
