@@ -311,13 +311,44 @@ function progressLine(total) {
   };
 }
 
-async function sendFile(c, chatId, file, filename, caption, onProgress) {
-  const id = `sy${Date.now()}`;
-  const buf = fs.readFileSync(file);
-  await c.pupPage.evaluate((id) => { (window.__syUploads ??= {})[id] = []; }, id);
-  for (let o = 0; o < buf.length; o += PIECE) {
-    await c.pupPage.evaluate((id, part) => { window.__syUploads[id].push(part); }, id, buf.subarray(o, o + PIECE).toString('base64'));
+// Puts the video in the page as a real file, read by Chrome straight from the disk.
+// If that isn't possible, copies it over as text in pieces (much slower on an older computer).
+async function giveFile(page, id, file, size) {
+  try {
+    const input = await page.evaluateHandle(() => { const i = document.createElement('input'); i.type = 'file'; return i; });
+    await input.uploadFile(path.resolve(file));
+    const got = await page.evaluate((i, id) => { const f = i.files[0]; if (f) (window.__syUploads ??= {})[id] = f; return f ? f.size : 0; }, input, id);
+    await input.dispose();
+    if (got === size) return;
+    throw new Error('size does not match');
+  } catch (e) {
+    if (browserGone(e)) throw e;
+    log(`giving Chrome the file directly failed (${e.message}), copying it instead…`);
   }
+  await page.evaluate((id) => { (window.__syUploads ??= {})[id] = []; }, id);
+  const buf = fs.readFileSync(file);
+  for (let o = 0; o < buf.length; o += PIECE) {
+    await page.evaluate((id, part) => { window.__syUploads[id].push(part); }, id, buf.subarray(o, o + PIECE).toString('base64'));
+  }
+}
+
+// To load its fixed WhatsApp Web version, the library routes EVERY request of the page through
+// this app, uploads included: Chrome then copies the whole video out and back, which is very slow
+// or gets stuck with big files. Only the start page needs it, so limit it to that address.
+// (Not page.setRequestInterception(false): the library's own handler would crash the app.)
+async function onlyStartPageThroughApp(page) {
+  try { await page._client().send('Fetch.enable', { handleAuthRequests: true, patterns: [{ urlPattern: 'https://web.whatsapp.com/' }] }); }
+  catch (e) { if (browserGone(e)) throw e; log(`could not speed up the upload (${e.message})`); }
+}
+
+async function sendFile(c, chatId, file, filename, caption, onProgress) {
+  await onlyStartPageThroughApp(c.pupPage);
+  await uploadAndSend(c, chatId, file, filename, caption, onProgress);
+}
+
+async function uploadAndSend(c, chatId, file, filename, caption, onProgress) {
+  const id = `sy${Date.now()}`, size = fs.statSync(file).size, t0 = Date.now();
+  await giveFile(c.pupPage, id, file, size);
   await c.pupPage.evaluate((id, chatId, filename, caption) => {
     const job = (window.__sySends ??= {})[id] = { status: 'sending', error: null, media: null };
     // WhatsApp counts the uploaded bytes on its media object (loadedSize): keep hold of ours to read it.
@@ -326,8 +357,15 @@ async function sendFile(c, chatId, file, filename, caption, onProgress) {
       mms.uploadMedia = function (arg, ...rest) { mms.uploadMedia = original; job.media = arg?.mediaObject || null; return original.call(this, arg, ...rest); };
     } catch {} // only the percentage would be missing
     (async () => {
-      const data = window.__syUploads[id].join('');
+      const given = window.__syUploads[id];
       delete window.__syUploads[id];
+      let data = null;
+      if (Array.isArray(given)) data = given.join('');
+      else {
+        // Already a real file: hand it to the library as it is, instead of decoding text into one.
+        const original = window.WWebJS.mediaInfoToFile;
+        window.WWebJS.mediaInfoToFile = (info) => { window.WWebJS.mediaInfoToFile = original; return new File([given], info.filename, { type: info.mimetype, lastModified: Date.now() }); };
+      }
       const chat = await window.WWebJS.getChat(chatId, { getAsModel: false });
       if (!chat) throw new Error('WhatsApp could not open the group');
       const msg = await window.WWebJS.sendMessage(chat, '', {
@@ -338,8 +376,8 @@ async function sendFile(c, chatId, file, filename, caption, onProgress) {
       if (!msg) throw new Error('WhatsApp did not accept the video');
     })().then(() => { job.status = 'sent'; }, (e) => { job.status = 'error'; job.error = String(e?.message || e); });
   }, id, chatId, filename, caption || '');
-  const t0 = Date.now();
-  const line = progressLine(buf.length);
+  const line = progressLine(size);
+  let uploadFrom = 0;
   try {
     line.update(0);
     for (;;) {
@@ -350,7 +388,13 @@ async function sendFile(c, chatId, file, filename, caption, onProgress) {
       }, id);
       const gone = Date.now() - t0;
       if (!job) throw new Error('WhatsApp Web reloaded during the upload. Check the group, then send again if the video is not there');
-      if (job.status === 'sent') { line.end(true); onProgress?.(100); return; }
+      if (job.loaded && !uploadFrom) uploadFrom = Date.now();
+      if (job.status === 'sent') {
+        line.end(true); onProgress?.(100);
+        const s = (ms) => `${Math.round(ms / 1000)}s`;
+        if (uploadFrom) log(`took ${s(gone)}: preparing ${s(uploadFrom - t0)}, uploading ${s(Date.now() - uploadFrom)}`);
+        return;
+      }
       if (job.status === 'error') throw new Error(job.error);
       if (gone > SEND_LIMIT_MS) throw new Error('The upload took longer than 30 minutes. Check the internet connection, or export at 1080×1920');
       onProgress?.(line.update(job.loaded));
