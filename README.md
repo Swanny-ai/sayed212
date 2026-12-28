@@ -21,17 +21,21 @@ Exports use an **NVIDIA graphics card** if you have one (h264_nvenc, fast). Othe
 
 ## Mac (MacBook, iMac…)
 
-What you need:
-1. **Homebrew**: follow the one-line install on https://brew.sh (it's a Terminal command).
-2. In **Terminal**, run `brew install node ffmpeg`.
-3. **Google Chrome**: only needed for WhatsApp sending. Install it in Applications.
+Works on Apple Silicon and Intel Macs with macOS 11 or newer. Homebrew is not needed.
 
-Start it:
-1. Double-click **`start.command`** in the unzipped folder. A Terminal window opens. The first start installs the packages (about a minute), then the page opens.
-2. **First time only:** if macOS says it "cannot be opened because it is from an unidentified developer", **right-click `start.command` → Open → Open**. After that a double-click works.
-3. Keep the Terminal window open while you use it. Closing it (or Ctrl+C) stops the app.
+Easiest way: open **Terminal**, paste this line and press Enter. It downloads the app into your home folder and starts it:
 
-If double-clicking does nothing, open Terminal in the folder and run `chmod +x start.command && ./start.command`.
+```bash
+cd ~ && curl -L -o s.zip https://github.com/Swanny-ai/sayed212/archive/main.zip && unzip -qo s.zip && cd sayed212-main && bash start.command
+```
+
+The first start takes a few minutes: if Node.js or FFmpeg are missing, it downloads its own copies into the app's `.tools` folder (from nodejs.org and the ffmpeg-static project, checked against known checksums). Then the page opens.
+
+Next times: open the `sayed212-main` folder in your home folder and double-click **`start.command`**. Keep the Terminal window open while you use it. Closing it (or Ctrl+C) stops the app.
+
+**Google Chrome** is only needed for WhatsApp sending. Install it in Applications.
+
+If you downloaded the ZIP in a browser instead, macOS may block `start.command` the first time. Use the Terminal line above, or allow it in System Settings → Privacy & Security → **Open Anyway**.
 
 Exports use the Mac's built-in hardware encoder (VideoToolbox). 4K at 60 fps is heavy: an Apple Silicon Mac (M1 or newer) handles it well, an older Intel MacBook is slower. You can also pick 1080×1920 in the export menu.
 

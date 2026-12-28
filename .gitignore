@@ -1,5 +1,6 @@
 # installed packages
 node_modules/
+.tools/
 
 # your own stuff: uploads, logo cache, templates, WhatsApp login, exported videos
 data/
